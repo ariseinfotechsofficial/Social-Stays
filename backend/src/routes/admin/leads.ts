@@ -25,6 +25,8 @@ export function sendCsv(res: Response, filename: string, rows: Record<string, un
 function leadRouter(model: Model<any>, opts: { entity: string; statuses: readonly string[]; search: string[]; csv: (d: any) => Record<string, unknown>; onDelete?: (d: any) => Promise<void> }) { // eslint-disable-line @typescript-eslint/no-explicit-any
   const r = Router();
   r.use(requirePermission("leads"));
+  // Only enquiries can be assigned to a team member; populating a path the model lacks throws
+  const withAssignee = <Q extends { populate: (path: string, select: string) => Q }>(q: Q) => (model.schema.path("assignedTo") ? q.populate("assignedTo", "name") : q);
 
   const filterFrom = (query: Record<string, unknown>) => {
     const filter: Record<string, unknown> = {};
@@ -44,7 +46,7 @@ function leadRouter(model: Model<any>, opts: { entity: string; statuses: readonl
     const { page, limit, skip, sort } = pagination(req.query, { limit: 50 });
     const filter = filterFrom(req.query);
     const [items, total, counts] = await Promise.all([
-      model.find(filter).sort(sort).skip(skip).limit(limit).populate("assignedTo", "name").lean(),
+      withAssignee(model.find(filter).sort(sort).skip(skip).limit(limit)).lean(),
       model.countDocuments(filter),
       model.aggregate([{ $group: { _id: "$status", n: { $sum: 1 } } }]),
     ]);
@@ -57,7 +59,7 @@ function leadRouter(model: Model<any>, opts: { entity: string; statuses: readonl
   });
 
   r.get("/:id", async (req, res) => {
-    const doc = await model.findById(req.params.id).populate("assignedTo", "name").lean();
+    const doc = await withAssignee(model.findById(req.params.id)).lean();
     if (!doc) throw notFound();
     res.json(doc);
   });

@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { NoAccess } from "@admin/components/NoAccess";
 import { Button, buttonClass } from "@admin/components/ui/button";
-import { Badge, Card, Empty, Loading } from "@admin/components/ui/feedback";
+import { Alert, Badge, Card, Empty, Loading } from "@admin/components/ui/feedback";
 import { Field, Input, Select, Textarea } from "@admin/components/ui/form";
 import { PageHeader, Pagination, Tabs } from "@admin/components/ui/layout";
 import { Drawer, useConfirm } from "@admin/components/ui/overlay";
@@ -126,6 +126,10 @@ export function LeadsInbox({ config }: { config: LeadsConfig }) {
         </div>
         {list.isLoading ? (
           <Loading />
+        ) : list.error ? (
+          <Alert tone="error" className="m-4">
+            Couldn&apos;t load the leads: {list.error.message}
+          </Alert>
         ) : !list.data?.items.length ? (
           <Empty icon={EnvelopeSimpleIcon} title="Nothing here yet">
             New leads from the website appear here automatically.
