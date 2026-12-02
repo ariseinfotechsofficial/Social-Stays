@@ -12,7 +12,7 @@ export const listingRequestsRouter = Router();
 listingRequestsRouter.use(requirePermission("owners", "catalog"));
 
 /** Fields owners may propose changes to */
-export const OWNER_EDITABLE = ["tagline", "summary", "description", "highlights", "rooms", "meals", "houseRules", "checkIn", "checkOut", "priceFrom", "weekendPrice", "photos", "host"] as const;
+export const OWNER_EDITABLE = ["tagline", "summary", "description", "highlights", "rooms", "meals", "houseRules", "checkIn", "checkOut", "photos", "host"] as const;
 
 listingRequestsRouter.get("/", async (req, res) => {
   const filter: Record<string, unknown> = {};

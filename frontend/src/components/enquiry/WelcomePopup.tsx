@@ -62,6 +62,8 @@ export function WelcomePopup() {
 
   useEffect(() => {
     if (!popup.enabled || !site.whatsappNumber || shownThisLoad) return;
+    // It asks guests for an enquiry; owners filling in the listing form shouldn't be interrupted
+    if (pathname.startsWith("/owners")) return;
     if (readFlag(() => sessionStorage, SEEN_KEY) || readFlag(() => localStorage, DONE_KEY)) return;
     const timer = setTimeout(() => {
       shownThisLoad = true;

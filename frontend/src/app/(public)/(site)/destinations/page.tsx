@@ -44,7 +44,8 @@ export default async function DestinationsPage() {
                   {d.intro[0] && <p className="measure mt-4 leading-relaxed text-ink-soft">{d.intro[0]}</p>}
                   {count > 0 && (
                     <p className="mt-4 font-medium">
-                      {count} {count === 1 ? "villa" : "villas"} from {formatINR(from)} a night
+                      {count} {count === 1 ? "villa" : "villas"}
+                      {from > 0 && ` from ${formatINR(from)} a night`}
                     </p>
                   )}
                   <Link href={`/destinations/${d.slug}`} className="link-draw mt-4 inline-block font-semibold text-gold-deep">

@@ -18,7 +18,7 @@ function assertOwns(villas: Types.ObjectId[], villaId: unknown) {
 
 ownerRouter.get("/villas", async (req, res) => {
   const villas = await Villa.find({ _id: { $in: req.user!.villas } })
-    .select(["name", "slug", "status", ...OWNER_EDITABLE].join(" "))
+    .select(["name", "slug", "status", "priceFrom", "weekendPrice", ...OWNER_EDITABLE].join(" "))
     .populate("destination", "name")
     .lean();
   res.json({ items: villas });
@@ -47,8 +47,6 @@ ownerRouter.post("/listing-requests", async (req, res) => {
           houseRules: z.array(z.string()),
           checkIn: z.string(),
           checkOut: z.string(),
-          priceFrom: z.coerce.number().min(0),
-          weekendPrice: z.coerce.number().min(0),
           photos: z.array(Image),
           host: z.object({ name: z.string(), note: z.string() }),
         })

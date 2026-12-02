@@ -89,3 +89,27 @@ export const bookingSteps = [
     body: "Directions and your host's number reach you the day before. The house is ready when you are.",
   },
 ];
+
+/** Starting choices for the owner listing form; all editable in the admin page editor. */
+export const OWNER_FORM_OPTIONS = {
+  amenities: [
+    "Private pool",
+    "Lawn / garden",
+    "Parking",
+    "Air-conditioned rooms",
+    "Wi-Fi",
+    "Power backup",
+    "Kitchen for guests",
+    "Home-cooked meals",
+    "Bonfire / BBQ area",
+    "Party / event space",
+    "Music system",
+    "Pet friendly",
+  ],
+  roles: ["Owner", "Manager", "Family member", "Caretaker"],
+  driveTimes: ["Under 30 min", "30–60 min", "1–2 hr", "2+ hr"],
+  caretaker: ["Yes, full-time", "Yes, part-time", "No"],
+  rules: ["Allowed", "Not allowed", "On request"],
+  tourism: ["Registered", "Applied", "Not registered"],
+  heard: ["Instagram", "Google", "Facebook", "Friend or referral", "Existing partner", "Other"],
+};

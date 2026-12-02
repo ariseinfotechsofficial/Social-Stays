@@ -75,7 +75,9 @@ function Collection({ c, data }: { c: Content; data: SectionData }) {
           // A short row has no carousel to fill the width, so a panel takes the spare columns
           const short = list.length < 3;
           const name = (cat.short || cat.label).toLowerCase();
-          const points = [...data.list<string>("panelPoints"), `From ${formatINR(Math.min(...list.map((v) => v.priceFrom)))} a night`];
+          // Only villas whose price is switched on in the admin count towards "From ₹…"
+          const prices = list.map((v) => v.priceFrom).filter((p): p is number => typeof p === "number");
+          const points = [...data.list<string>("panelPoints"), ...(prices.length ? [`From ${formatINR(Math.min(...prices))} a night`] : [])];
           return (
             <div key={cat.slug} className="stack-head">
               <div className="mb-5 flex items-end justify-between gap-4 border-b border-line pb-3">
@@ -164,7 +166,7 @@ function Experiences({ c, data }: { c: Content; data: SectionData }) {
               <div className="flex flex-1 flex-col p-5 lg:p-6">
                 <h3 className="font-display text-[1.625rem] leading-tight font-medium">{e.title}</h3>
                 <p className="mt-2 text-[0.9375rem] leading-relaxed text-ink-soft">{e.summary}</p>
-                <p className="mt-auto pt-4 text-[0.9375rem] font-semibold text-gold-deep">{priceLabel(e.price)}</p>
+                {e.price && <p className="mt-auto pt-4 text-[0.9375rem] font-semibold text-gold-deep">{priceLabel(e.price)}</p>}
               </div>
             </li>
           ))}

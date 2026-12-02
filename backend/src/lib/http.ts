@@ -44,6 +44,11 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     res.status(409).json({ error: `That ${keys.join(", ") || "value"} is already in use` });
     return;
   }
+  if (err instanceof Error && err.name === "MulterError") {
+    const code = (err as Error & { code?: string }).code;
+    res.status(code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: code === "LIMIT_FILE_SIZE" ? "That file is too large" : err.message });
+    return;
+  }
   if (typeof err === "object" && err && "type" in err && (err as { type: string }).type === "entity.too.large") {
     res.status(413).json({ error: "Request is too large" });
     return;

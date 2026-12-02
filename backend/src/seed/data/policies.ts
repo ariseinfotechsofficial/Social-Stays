@@ -103,6 +103,72 @@ export const policies: Policy[] = [
     ],
   },
   {
+    slug: "partner-terms",
+    title: "Partner terms & conditions",
+    summary: "What you agree to when you list a villa, farmstay or homestay with Social Stays.",
+    updated: "2 December 2026",
+    sections: [
+      {
+        heading: "About these terms",
+        body: [
+          "These terms apply when you send us your property through the listing form on this website. Sending the form tells us you would like to partner with Social Stays; it does not commit either of us to a listing.",
+          "After we visit your property, we sign a Memorandum of Understanding (MOU) with you. The MOU sets out the final partnership terms, including fees, payouts and how long the partnership runs. Where the MOU and these terms differ, the MOU applies.",
+        ],
+      },
+      {
+        heading: "What you confirm",
+        body: [
+          "You own the property, or have the owner's written permission to list it.",
+          "The details, rates and photos you send are accurate, and you will tell us promptly when anything changes.",
+          "The property holds the permissions and registrations it needs to host paying guests, and you will keep them current.",
+        ],
+      },
+      {
+        heading: "Photos and videos",
+        body: [
+          "You allow us to use the photos and videos you send, and those we take during our visit, on our website, social media, adverts and WhatsApp while your property is listed with us. You confirm you have the right to share the photos you send.",
+        ],
+      },
+      {
+        heading: "What we do",
+        body: [
+          "We handle photography and the listing, run paid adverts on Meta, Google and WhatsApp, and answer guest enquiries on WhatsApp.",
+        ],
+      },
+      {
+        heading: "Your calendar and rates",
+        body: [
+          "You keep control of your calendar. Tell us the dates you keep for your family and we will not offer them to guests.",
+          "We use the rates you share when quoting guests, and we will not quote below the minimum rate you accept without your agreement.",
+        ],
+      },
+      {
+        heading: "Fees",
+        body: [
+          "The onboarding fee is waived for properties that join until 31 December 2026. Any other fees or commission are agreed in the MOU before your property goes live.",
+        ],
+      },
+      {
+        heading: "Guests and house rules",
+        body: [
+          "The house rules you share are shown to guests and form part of their booking. You agree to keep the property clean, safe and as described.",
+        ],
+      },
+      {
+        heading: "Ending the partnership",
+        body: [
+          "Either of us may end the partnership with the notice set out in the MOU. When it ends, we take down your listing and stop adverts for the property.",
+        ],
+      },
+      {
+        heading: "Your details",
+        body: [
+          `We use the details you send only to assess and run the partnership, as described in our privacy policy. To have them deleted, write to ${site.email}.`,
+        ],
+      },
+    ],
+  },
+  {
     slug: "privacy",
     title: "Privacy policy",
     summary: "What we collect when you enquire, why, and how to ask us to delete it.",

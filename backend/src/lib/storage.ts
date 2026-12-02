@@ -44,6 +44,44 @@ export async function saveImage(input: Buffer, opts: { folder: string; originalN
   };
 }
 
+export type StoredFile = { src: string; name: string; kind: "image" | "video" | "file"; size: number };
+
+/**
+ * Keeps a file sent with the owner onboarding form. Photos are resized to WebP like admin uploads;
+ * videos, and photos we can't decode (e.g. some iPhone HEIC files), are kept as they arrived.
+ * `tmpPath` is a file multer wrote to disk; it is moved or removed here.
+ */
+export async function saveOwnerFile(tmpPath: string, opts: { originalName: string; mime: string }): Promise<StoredFile> {
+  const now = new Date();
+  const dir = path.join("owner-leads", String(now.getUTCFullYear()), String(now.getUTCMonth() + 1).padStart(2, "0"));
+  const parsed = path.parse(opts.originalName);
+  const base = slugify(parsed.name).slice(0, 50) || "file";
+  const isVideo = opts.mime.startsWith("video/");
+
+  if (!isVideo) {
+    try {
+      const img = await saveImage(await fs.readFile(tmpPath), { folder: "owner-leads", originalName: opts.originalName });
+      await fs.rm(tmpPath, { force: true });
+      return { src: img.src, name: opts.originalName, kind: "image", size: img.size };
+    } catch {
+      // fall through and keep the original
+    }
+  }
+
+  const ext = (parsed.ext.toLowerCase().replace(/[^.a-z0-9]/g, "") || (isVideo ? ".mp4" : "")).slice(0, 6);
+  const filename = `${base}-${randomBytes(4).toString("hex")}${ext}`;
+  await fs.mkdir(path.join(env.uploadsDir, dir), { recursive: true });
+  const dest = path.join(env.uploadsDir, dir, filename);
+  await fs.rename(tmpPath, dest).catch(async () => {
+    await fs.copyFile(tmpPath, dest);
+    await fs.rm(tmpPath, { force: true });
+  });
+  const { size } = await fs.stat(dest);
+  // An original JPG/PNG/WebP still shows as a picture; anything else (e.g. HEIC) is a download
+  const viewable = /\.(jpe?g|png|webp|gif|avif)$/.test(ext);
+  return { src: `/uploads/${[...dir.split(path.sep), filename].join("/")}`, name: opts.originalName, kind: isVideo ? "video" : viewable ? "image" : "file", size };
+}
+
 /** Deletes an uploaded file. Seed photos (served from seed-assets) are never touched. */
 export async function deleteUpload(src: string) {
   if (!src.startsWith("/uploads/")) return;

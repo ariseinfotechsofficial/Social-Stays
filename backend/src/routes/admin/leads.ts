@@ -1,14 +1,17 @@
 import { Router, type Response } from "express";
 import type { Model } from "mongoose";
 import { z } from "zod";
+import { env } from "../../config/env.js";
 import { logActivity } from "../../lib/activity.js";
+import { deleteUpload } from "../../lib/storage.js";
 import { requirePermission } from "../../lib/auth.js";
 import { escapeRegex, notFound, pagination, parse } from "../../lib/http.js";
 import { ENQUIRY_STATUS, Enquiry, OWNER_LEAD_STATUS, OwnerLead } from "../../models/leads.js";
 
 /** CSV with a BOM so Excel opens Hindi names and ₹ correctly */
 export function sendCsv(res: Response, filename: string, rows: Record<string, unknown>[]) {
-  const headers = rows.length ? Object.keys(rows[0]) : [];
+  // Every column any row has, in first-seen order (owner leads have one column per form question)
+  const headers = [...new Set(rows.flatMap((r) => Object.keys(r)))];
   const cell = (v: unknown) => {
     const s = v instanceof Date ? v.toISOString() : v === undefined || v === null ? "" : String(v);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -19,7 +22,7 @@ export function sendCsv(res: Response, filename: string, rows: Record<string, un
   res.send(`﻿${csv}`);
 }
 
-function leadRouter(model: Model<any>, opts: { entity: string; statuses: readonly string[]; search: string[]; csv: (d: any) => Record<string, unknown> }) { // eslint-disable-line @typescript-eslint/no-explicit-any
+function leadRouter(model: Model<any>, opts: { entity: string; statuses: readonly string[]; search: string[]; csv: (d: any) => Record<string, unknown>; onDelete?: (d: any) => Promise<void> }) { // eslint-disable-line @typescript-eslint/no-explicit-any
   const r = Router();
   r.use(requirePermission("leads"));
 
@@ -82,6 +85,7 @@ function leadRouter(model: Model<any>, opts: { entity: string; statuses: readonl
   r.delete("/:id", requirePermission("leads"), async (req, res) => {
     const doc = await model.findByIdAndDelete(req.params.id);
     if (!doc) throw notFound();
+    await opts.onDelete?.(doc).catch((err) => console.warn(`[${opts.entity}] could not remove files`, err));
     logActivity(req, "delete", opts.entity, { id: doc._id });
     res.json({ ok: true });
   });
@@ -114,16 +118,37 @@ export const enquiriesRouter = leadRouter(Enquiry, {
 export const ownerLeadsRouter = leadRouter(OwnerLead, {
   entity: "owner lead",
   statuses: OWNER_LEAD_STATUS,
-  search: ["name", "phone", "location"],
-  csv: (d) => ({
-    received: d.createdAt,
-    status: d.status,
-    name: d.name,
-    phone: d.phone,
-    location: d.location,
-    bedrooms: d.rooms,
-    photos: d.photos ?? "",
-    note: d.note ?? "",
-    source: d.source ?? "",
-  }),
+  search: ["name", "phone", "answers.value", "location"],
+  // Photos and videos sent with the form go with the lead
+  onDelete: async (d) => {
+    const files = ((d.answers ?? []) as { type: string; value: unknown }[])
+      .filter((a) => a.type === "files" && Array.isArray(a.value))
+      .flatMap((a) => a.value as { src?: string }[]);
+    await Promise.all(files.map((f) => (f.src?.startsWith("/uploads/owner-leads/") ? deleteUpload(f.src) : undefined)));
+  },
+  csv: (d) => {
+    const answers = Object.fromEntries(
+      ((d.answers ?? []) as { label: string; type: string; value: unknown }[])
+        .filter((a) => a.type !== "agreement")
+        .map((a) => [
+          a.label,
+          Array.isArray(a.value)
+            ? a.value.map((v) => (typeof v === "object" && v && "src" in v ? `${env.PUBLIC_URL}${(v as { src: string }).src}` : String(v))).join("; ")
+            : a.value,
+        ]),
+    );
+    return {
+      received: d.createdAt,
+      status: d.status,
+      name: d.name,
+      phone: d.phone,
+      ...answers,
+      agreedToTerms: d.agreedAt ?? "",
+      location: d.location ?? "",
+      bedrooms: d.rooms ?? "",
+      photosLink: d.photos ?? "",
+      note: d.note ?? "",
+      source: d.source ?? "",
+    };
+  },
 });

@@ -18,7 +18,7 @@ import { OwnerOnly } from "../OwnerOnly";
 type Villa = FormValue & { _id: string; name: string; slug: string; status: string; destination?: { name: string }; photos?: { src: string }[]; priceFrom: number; weekendPrice?: number };
 type Req = { _id: string; villa: { name: string }; changes: Record<string, unknown>; message: string; status: string; reviewNote?: string; createdAt: string };
 
-const EDITABLE = ["tagline", "summary", "description", "highlights", "rooms", "meals", "houseRules", "checkIn", "checkOut", "priceFrom", "weekendPrice", "photos", "host"];
+const EDITABLE = ["tagline", "summary", "description", "highlights", "rooms", "meals", "houseRules", "checkIn", "checkOut", "photos", "host"];
 
 const FIELDS: FieldDef[] = [
   { name: "tagline", label: "Tagline", type: "text" },
@@ -41,8 +41,6 @@ const FIELDS: FieldDef[] = [
   { name: "houseRules", label: "House rules", type: "strings", itemLabel: "rule", rows: 2 },
   { name: "checkIn", label: "Check-in time", type: "text", width: "third" },
   { name: "checkOut", label: "Check-out time", type: "text", width: "third" },
-  { name: "priceFrom", label: "Weekday price you'd like", type: "money", width: "third" },
-  { name: "weekendPrice", label: "Weekend price you'd like", type: "money", width: "third" },
   { name: "host.name", label: "Host name", type: "text", width: "half" },
   { name: "host.note", label: "About the host", type: "textarea", rows: 2 },
 ];

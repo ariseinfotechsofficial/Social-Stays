@@ -33,7 +33,15 @@ export const villas: ResourceConfig = {
       render: (d) => <TitleCell title={String(d.name)} sub={String((d.destination as { name?: string })?.name ?? "")} img={(d.photos as never[])?.[0] ?? null} />,
     },
     { label: "Category", render: (d) => <span className="text-ink-soft">{(d.category as { label?: string })?.label ?? "—"}</span> },
-    { label: "From", render: (d) => <span className="tabular-nums">{formatINR(d.priceFrom as number)}</span> },
+    {
+      label: "From",
+      render: (d) => (
+        <span className="tabular-nums">
+          {formatINR(d.priceFrom as number)}
+          {!d.showPrice && <span className="ml-1.5 text-xs text-ink-soft">(hidden)</span>}
+        </span>
+      ),
+    },
     { label: "Status", render: (d) => <Badge tone={statusTone[d.status as keyof typeof statusTone] ?? "neutral"}>{VILLA_STATUS.find((s) => s.value === d.status)?.label.replace(/ \(.*\)/, "")}</Badge> },
   ],
   defaults: {
@@ -46,6 +54,7 @@ export const villas: ResourceConfig = {
     bathrooms: 3,
     priceFrom: 0,
     weekendPrice: 0,
+    showPrice: false,
     minNights: 1,
     checkIn: "1:00 pm",
     checkOut: "11:00 am",
@@ -140,8 +149,9 @@ export const villas: ResourceConfig = {
       sections: [
         {
           title: "Prices",
-          description: "Shown on the website, per night for the whole villa. Guests confirm the final quote on WhatsApp.",
+          description: "Per night for the whole villa. Hidden on the website unless 'Show price on website' is on; guests get the final quote on WhatsApp.",
           fields: f([
+            { name: "showPrice", label: "Show price on website", type: "boolean", width: "full", help: "Off: no price on this villa's card, page or the 'From ₹…' lines." },
             { name: "priceFrom", label: "Weekday price", type: "money", width: "third" },
             { name: "weekendPrice", label: "Weekend price", type: "money", width: "third", help: "Optional" },
             { name: "minNights", label: "Minimum nights", type: "number", min: 1, width: "third" },

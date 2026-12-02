@@ -145,7 +145,7 @@ export type TeamMember = { name: string; role: string; bio: string; photo: Photo
 export type PolicySection = { heading: string; body: string[] };
 
 export type Policy = {
-  slug: "terms" | "cancellation-refund" | "privacy";
+  slug: "terms" | "cancellation-refund" | "partner-terms" | "privacy";
   title: string;
   summary: string;
   updated: string;

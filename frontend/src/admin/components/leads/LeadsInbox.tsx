@@ -85,7 +85,7 @@ export function LeadsInbox({ config }: { config: LeadsConfig }) {
   };
 
   const remove = async () => {
-    if (!current || !(await confirm({ title: "Delete this lead?", body: "Use this for spam or test entries.", confirmLabel: "Delete", danger: true }))) return;
+    if (!current || !(await confirm({ title: "Delete this lead?", body: "Use this for spam or test entries. Any photos and videos sent with it are deleted too.", confirmLabel: "Delete", danger: true }))) return;
     await api(`${config.endpoint}/${current._id}`, { method: "DELETE" });
     setOpenId(null);
     refresh();

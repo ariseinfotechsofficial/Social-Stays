@@ -1,68 +1,179 @@
 "use client";
 
-import { CheckCircleIcon, CircleNotchIcon } from "@phosphor-icons/react/dist/ssr";
-import { useState } from "react";
-import { Button } from "@/components/ui/Button";
-import { ApiError, api } from "@/lib/api";
+import { CheckCircleIcon, CircleNotchIcon, FilmStripIcon, ImageSquareIcon, UploadSimpleIcon, WarningCircleIcon, XIcon } from "@phosphor-icons/react/dist/ssr";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { WhatsAppLink } from "@/components/layout/ContactLinks";
+import type { FormField, OwnerFormDef } from "@/data/types";
+import { ApiError, PUBLIC_API, api } from "@/lib/api";
 import { describeAttribution, getAttribution } from "@/lib/attribution";
 import { track } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 
-type Errors = Partial<Record<"name" | "phone" | "location" | "rooms" | "photos", string>>;
+const MAX_FILES = 20;
+const MAX_MB = 50;
+const ACCEPT = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "video/mp4", "video/quicktime"];
+
+type Upload = { id: string; field: string; file: File; status: "queued" | "uploading" | "done" | "failed"; progress: number; src?: string; kind?: "image" | "video" | "file"; error?: string };
+type Errors = Record<string, string>;
 
 const inputClass =
-  "mt-2 w-full rounded-[4px] border border-field bg-white px-4 py-3.5 text-base text-ink outline-none transition-colors placeholder:text-ink-soft/80 focus:border-gold focus:ring-1 focus:ring-gold aria-[invalid=true]:border-error";
+  "mt-1.5 w-full rounded-[6px] border border-field/55 bg-sand/35 px-3.5 py-3 text-base text-ink outline-none transition-colors placeholder:text-ink-soft/75 focus:border-gold focus:bg-white focus:ring-1 focus:ring-gold aria-[invalid=true]:border-error sm:text-[0.9375rem]";
 
-function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: string; error?: string; children: React.ReactNode }) {
+/** Phones: one field per row, except quarter-width fields (numbers, rates) which sit two to a row */
+const WIDTH: Record<FormField["width"], string> = {
+  full: "col-span-12",
+  half: "col-span-12 sm:col-span-6",
+  third: "col-span-12 sm:col-span-6 lg:col-span-4",
+  quarter: "col-span-6 lg:col-span-3",
+};
+
+/** Big fields (long text, lists, uploads, agreement) never squeeze to half a phone screen */
+const WIDE_WIDTH: Record<FormField["width"], string> = {
+  full: "col-span-12",
+  half: "col-span-12 sm:col-span-6",
+  third: "col-span-12 sm:col-span-6 lg:col-span-4",
+  quarter: "col-span-12 sm:col-span-6 lg:col-span-3",
+};
+const WIDE = new Set(["textarea", "checkboxes", "files", "agreement"]);
+const widthOf = (f: FormField) => (WIDE.has(f.type) ? WIDE_WIDTH : WIDTH)[f.width];
+/** Checkbox tiles per row, so a narrow column doesn't get four squashed tiles */
+const CHECK_COLS: Record<FormField["width"], string> = {
+  full: "min-[420px]:grid-cols-2 lg:grid-cols-4",
+  half: "min-[420px]:grid-cols-2",
+  third: "min-[420px]:grid-cols-2 sm:grid-cols-1",
+  quarter: "min-[420px]:grid-cols-2 sm:grid-cols-1",
+};
+
+const NUMERIC = new Set(["number", "money"]);
+const GROUPED = new Set(["checkboxes", "choice", "yesno", "files", "agreement"]);
+
+const digits = (v: string) => v.replace(/[^\d.]/g, "");
+const sizeLabel = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+const id = (key: string) => `of-${key}`;
+const describedBy = (key: string, error?: string) => (error ? `${id(key)}-error` : undefined);
+
+/** Sends one file to the API with progress; the form only submits the saved paths. */
+function sendFile(file: File, onProgress: (pct: number) => void) {
+  return new Promise<{ src: string; kind: "image" | "video" | "file" }>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${PUBLIC_API}/api/public/owner-leads/files`);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
+    xhr.onload = () => {
+      let body: { error?: string; src?: string; kind?: "image" | "video" | "file" } = {};
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {}
+      if (xhr.status >= 200 && xhr.status < 300 && body.src) resolve({ src: body.src, kind: body.kind ?? "image" });
+      else reject(new Error(body.error || (xhr.status === 413 ? "That file is too large" : "Upload failed")));
+    };
+    xhr.onerror = () => reject(new Error("Upload failed. Check your connection."));
+    const data = new FormData();
+    data.append("file", file);
+    xhr.send(data);
+  });
+}
+
+/** Client-side check, same rules as the API */
+function check(field: FormField, value: unknown): string | undefined {
+  const empty = value === undefined || value === "" || value === false || (Array.isArray(value) && !value.length);
+  if (empty) {
+    if (!field.required) return;
+    if (field.type === "agreement") return "Tick the box to continue.";
+    return ["select", "choice", "yesno", "checkboxes"].includes(field.type) ? "Choose an option." : field.type === "files" ? "Add at least one file." : "Fill this in.";
+  }
+  const s = String(value).trim();
+  if (field.type === "phone" && !/^[+\d][\d\s-]{9,19}$/.test(s)) return "Enter a 10-digit number.";
+  if (field.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return "Enter a valid email.";
+  if (field.type === "url" && !/^https?:\/\/\S+$/.test(s)) return "Paste a full link starting with https://";
+  if (NUMERIC.has(field.type) && !Number.isFinite(Number(digits(s)))) return "Enter a number.";
+}
+
+function Label({ field, as = "label" }: { field: FormField; as?: "label" | "legend" }) {
+  const Tag = as;
   return (
-    <div>
-      <label htmlFor={id} className="font-semibold">
-        {label}
-      </label>
-      {hint && <p className="mt-0.5 text-[0.875rem] text-ink-soft">{hint}</p>}
-      {children}
-      {error && (
-        <p id={`${id}-error`} className="mt-2 text-[0.875rem] font-medium text-error">
-          {error}
-        </p>
-      )}
-    </div>
+    <Tag {...(as === "label" ? { htmlFor: id(field.key) } : {})} className="text-[0.875rem] font-medium">
+      {field.label}
+      {field.required && <span aria-hidden> *</span>}
+    </Tag>
   );
 }
 
-export type OwnerFormCopy = {
-  submitLabel: string;
-  successTitle: string;
-  successBody: string;
-  privacyNote: string;
-  nameLabel: string;
-  phoneLabel: string;
-  locationLabel: string;
-  locationHint: string;
-  roomsLabel: string;
-  roomsHint: string;
-  photosLabel: string;
-  photosHint: string;
-  noteLabel: string;
-};
-
-/** Owner partnership lead form from the brief: name, location, rooms, photos link → the admin's Owner leads inbox. */
-export function OwnerForm({ copy }: { copy: OwnerFormCopy }) {
+/** Owner listing form on /owners: drawn from the form built in the admin; no sign-in. */
+export function OwnerForm({ form, whatsappDisplay, termsHref }: { form: OwnerFormDef; whatsappDisplay: string; termsHref: string }) {
+  const fields = form.sections.flatMap((s) => s.fields);
+  const agreements = fields.filter((f) => f.type === "agreement");
   const [errors, setErrors] = useState<Errors>({});
+  const [agreed, setAgreed] = useState<Record<string, boolean>>({});
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [fileNote, setFileNote] = useState<Record<string, string>>({});
   const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  const formRef = useRef<HTMLFormElement>(null);
+  const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
+
+  // Uploads run one at a time, so a slow phone connection isn't split across files
+  useEffect(() => {
+    if (uploads.some((u) => u.status === "uploading")) return;
+    const next = uploads.find((u) => u.status === "queued");
+    if (!next) return;
+    const patch = (p: Partial<Upload>) => setUploads((list) => list.map((u) => (u.id === next.id ? { ...u, ...p } : u)));
+    patch({ status: "uploading" });
+    sendFile(next.file, (progress) => patch({ progress }))
+      .then((saved) => patch({ status: "done", progress: 100, src: saved.src, kind: saved.kind }))
+      .catch((err: Error) => patch({ status: "failed", error: err.message }));
+  }, [uploads]);
+
+  const addFiles = (field: string, list: FileList | null) => {
+    if (!list?.length) return;
+    const notes: string[] = [];
+    const room = MAX_FILES - uploads.filter((u) => u.field === field).length;
+    const picked = Array.from(list).filter((f) => {
+      if (!ACCEPT.includes(f.type)) return notes.push(`${f.name} isn't a JPG, PNG or MP4.`) && false;
+      if (f.size > MAX_MB * 1024 * 1024) return notes.push(`${f.name} is over ${MAX_MB} MB. Send a shorter clip, or share it on WhatsApp.`) && false;
+      return true;
+    });
+    if (picked.length > room) notes.push(`Up to ${MAX_FILES} files. ${picked.length - Math.max(room, 0)} not added.`);
+    setFileNote((n) => ({ ...n, [field]: notes.join(" ") }));
+    setUploads((u) => [...u, ...picked.slice(0, Math.max(room, 0)).map((file) => ({ id: `${file.name}-${file.size}-${Math.random().toString(36).slice(2)}`, field, file, status: "queued" as const, progress: 0 }))]);
+    const input = fileInputs.current[field];
+    if (input) input.value = "";
+  };
+
+  const retry = (uid: string) => setUploads((list) => list.map((u) => (u.id === uid ? { ...u, status: "queued", progress: 0, error: undefined } : u)));
+  const remove = (uid: string) => setUploads((list) => list.filter((u) => u.id !== uid || u.status === "uploading"));
+
+  const uploading = uploads.some((u) => u.status === "queued" || u.status === "uploading");
+  const allAgreed = agreements.every((f) => agreed[f.key]);
+
+  const collect = (formData: FormData) => {
+    const values: Record<string, unknown> = {};
+    for (const f of fields) {
+      if (f.type === "checkboxes") values[f.key] = formData.getAll(f.key).map(String);
+      else if (f.type === "agreement") values[f.key] = Boolean(agreed[f.key]);
+      else if (f.type === "files") values[f.key] = uploads.filter((u) => u.field === f.key && u.status === "done" && u.src).map((u) => ({ src: u.src, name: u.file.name, kind: u.kind ?? "image", size: u.file.size }));
+      else {
+        const v = String(formData.get(f.key) ?? "").trim();
+        values[f.key] = NUMERIC.has(f.type) ? digits(v) : v;
+      }
+    }
+    return values;
+  };
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    const data = Object.fromEntries(form.entries()) as Record<string, string>;
+    const values = collect(new FormData(e.currentTarget));
     const next: Errors = {};
-    if (!data.name?.trim()) next.name = "Enter your name.";
-    if (!/^[+\d][\d\s-]{9,}$/.test(data.phone?.trim() ?? "")) next.phone = "Enter a 10-digit mobile number.";
-    if (!data.location?.trim()) next.location = "Enter the village or town the property is in.";
-    if (!(Number(data.rooms) > 0)) next.rooms = "Enter the number of bedrooms.";
-    if (data.photos && !/^https?:\/\//.test(data.photos.trim())) next.photos = "Paste a full link starting with https://";
+    for (const f of fields) {
+      const err = check(f, values[f.key]);
+      if (err) next[f.key] = err;
+    }
+    if (uploading) next._files = "Wait for your photos to finish uploading.";
     setErrors(next);
-    if (Object.keys(next).length) return;
+    if (Object.keys(next).length) {
+      requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid=true], [data-error=true]")?.focus());
+      return;
+    }
 
     setState("sending");
     try {
@@ -70,20 +181,21 @@ export function OwnerForm({ copy }: { copy: OwnerFormCopy }) {
       await api("/owner-leads", {
         method: "POST",
         json: {
-          ...data,
-          photos: data.photos?.trim() ?? "",
+          answers: values,
           source: describeAttribution(a),
           page: window.location.pathname,
           attribution: { source: a.source, medium: a.medium, campaign: a.campaign, landing: a.landingPage, label: describeAttribution(a) },
         },
       });
-      track("owner_lead", { rooms: Number(data.rooms) });
+      track("owner_lead", { property_type: String(values.propertyType ?? "") });
       setState("sent");
+      formRef.current?.closest("section")?.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (err) {
       // Server-side field errors (same rules) land on the same fields
       if (err instanceof ApiError && err.details) {
-        setErrors(Object.fromEntries(Object.entries(err.details).map(([k, v]) => [k, v[0]])) as Errors);
+        setErrors(Object.fromEntries(Object.entries(err.details).map(([k, v]) => [k, v[0]])));
         setState("idle");
+        requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid=true], [data-error=true]")?.focus());
         return;
       }
       setState("failed");
@@ -92,51 +204,243 @@ export function OwnerForm({ copy }: { copy: OwnerFormCopy }) {
 
   if (state === "sent") {
     return (
-      <div className="rounded-[8px] bg-white p-8 sm:p-10" role="status">
+      <div className="rounded-[16px] border border-line bg-white p-6 sm:p-10" role="status">
         <CheckCircleIcon weight="light" className="size-12 text-gold" />
-        <h3 className="type-display-m mt-5">{copy.successTitle}</h3>
-        <p className="mt-3 leading-relaxed text-ink-soft">
-          {copy.successBody}
-        </p>
+        <h2 className="type-display-m mt-5">{form.successTitle}</h2>
+        {form.successBody && <p className="mt-3 leading-relaxed text-ink-soft">{form.successBody}</p>}
       </div>
     );
   }
 
-  return (
-    <form onSubmit={submit} noValidate className="rounded-[8px] bg-white p-6 sm:p-10">
-      <div className="grid gap-6 sm:grid-cols-2">
-        <Field id="owner-name" label={copy.nameLabel} error={errors.name}>
-          <input id="owner-name" name="name" autoComplete="name" className={inputClass} aria-invalid={!!errors.name} aria-describedby={errors.name ? "owner-name-error" : undefined} />
-        </Field>
-        <Field id="owner-phone" label={copy.phoneLabel} error={errors.phone}>
-          <input id="owner-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="+91" className={inputClass} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? "owner-phone-error" : undefined} />
-        </Field>
-        <Field id="owner-location" label={copy.locationLabel} hint={copy.locationHint} error={errors.location}>
-          <input id="owner-location" name="location" placeholder="e.g. Simrol, near Jaam Gate" className={inputClass} aria-invalid={!!errors.location} aria-describedby={errors.location ? "owner-location-error" : undefined} />
-        </Field>
-        <Field id="owner-rooms" label={copy.roomsLabel} hint={copy.roomsHint} error={errors.rooms}>
-          <input id="owner-rooms" name="rooms" type="number" min={1} inputMode="numeric" className={inputClass} aria-invalid={!!errors.rooms} aria-describedby={errors.rooms ? "owner-rooms-error" : undefined} />
-        </Field>
-        <div className="sm:col-span-2">
-          <Field id="owner-photos" label={copy.photosLabel} hint={copy.photosHint} error={errors.photos}>
-            <input id="owner-photos" name="photos" type="url" inputMode="url" placeholder="https://" className={inputClass} aria-invalid={!!errors.photos} aria-describedby={errors.photos ? "owner-photos-error" : undefined} />
-          </Field>
-        </div>
-        <div className="sm:col-span-2">
-          <Field id="owner-note" label={copy.noteLabel}>
-            <textarea id="owner-note" name="note" rows={4} className={cn(inputClass, "resize-y")} />
-          </Field>
-        </div>
+  const renderField = (f: FormField, sectionTitle: string, alone: boolean) => {
+    const error = errors[f.key];
+    const errorLine = error && (
+      <p id={`${id(f.key)}-error`} className="mt-1.5 text-[0.8125rem] font-medium text-error">
+        {error}
+      </p>
+    );
+    // The upload box shows its help inside; agreements have none
+    const help = f.help && f.type !== "agreement" && f.type !== "files" && <p className="mt-0.5 text-[0.8125rem] text-ink-soft">{f.help}</p>;
+    const common = { id: id(f.key), name: f.key, "aria-invalid": !!error, "aria-describedby": describedBy(f.key, error), placeholder: f.placeholder || undefined };
+
+    if (GROUPED.has(f.type)) {
+      let body: React.ReactNode;
+      if (f.type === "choice" || f.type === "yesno") {
+        const options = f.type === "yesno" ? ["Yes", "No"] : f.options;
+        body = (
+          <div className="mt-2 flex flex-wrap gap-2.5">
+            {options.map((o, i) => (
+              <label key={o} className="cursor-pointer">
+                <input type="radio" name={f.key} value={o} defaultChecked={f.defaultValue === o} data-error={i === 0 && !!error} aria-describedby={describedBy(f.key, error)} className="peer sr-only" />
+                <span className="inline-flex h-11 items-center rounded-full border border-field/55 bg-sand/35 px-5 text-[0.9375rem] font-semibold transition-colors peer-checked:border-ink peer-checked:bg-ink peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-gold hover:border-ink sm:px-6">
+                  {o}
+                </span>
+              </label>
+            ))}
+          </div>
+        );
+      } else if (f.type === "checkboxes") {
+        body = (
+          <div className={cn("mt-2 grid grid-cols-1 gap-2.5", CHECK_COLS[f.width])}>
+            {f.options.map((o, i) => (
+              <label key={o} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-[6px] border border-field/40 bg-sand/35 px-3.5 py-2.5 text-[0.875rem] leading-snug transition-colors hover:border-gold has-checked:border-gold has-checked:bg-sand-deep/60">
+                <input type="checkbox" name={f.key} value={o} defaultChecked={f.defaultValue === o} data-error={i === 0 && !!error} className="size-4 shrink-0 accent-gold" />
+                {o}
+              </label>
+            ))}
+          </div>
+        );
+      } else if (f.type === "agreement") {
+        const [before, after = null] = f.label.split("{terms}");
+        body = (
+          <label className={cn("flex cursor-pointer items-start gap-3.5 rounded-[8px] border bg-sand/35 px-4 py-4 text-[0.9375rem] leading-relaxed", error ? "border-error" : "border-field/40")}>
+            <input
+              type="checkbox"
+              checked={Boolean(agreed[f.key])}
+              onChange={(e) => setAgreed((a) => ({ ...a, [f.key]: e.target.checked }))}
+              data-error={!!error}
+              aria-describedby={describedBy(f.key, error)}
+              className="mt-1 size-4.5 shrink-0 accent-gold"
+            />
+            <span>
+              {before}
+              {after !== null && (
+                <>
+                  <Link href={termsHref} target="_blank" className="font-semibold text-gold-deep underline underline-offset-2">
+                    Partner Terms &amp; Conditions
+                  </Link>
+                  {after}
+                </>
+              )}
+            </span>
+          </label>
+        );
+      } else {
+        const mine = uploads.filter((u) => u.field === f.key);
+        body = (
+          <>
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragging(f.key);
+              }}
+              onDragLeave={() => setDragging(null)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragging(null);
+                addFiles(f.key, e.dataTransfer.files);
+              }}
+              className={cn("mt-2 rounded-[8px] border border-dashed border-brass bg-sand/60 transition-colors", dragging === f.key && "border-gold bg-sand-deep", error && "border-error")}
+            >
+              <button
+                type="button"
+                onClick={() => fileInputs.current[f.key]?.click()}
+                disabled={mine.length >= MAX_FILES}
+                data-error={!!error || (!!errors._files && f === fields.find((x) => x.type === "files"))}
+                className="flex w-full flex-col items-center px-4 py-7 text-center disabled:opacity-60 sm:py-8"
+              >
+                <UploadSimpleIcon className="size-7 text-gold" />
+                <span className="mt-2.5 font-semibold">{f.placeholder || "Tap to upload photos & videos"}</span>
+                <span className="mt-1 text-[0.8125rem] text-ink-soft">
+                  Up to {MAX_FILES} files · JPG, PNG, MP4 (up to {MAX_MB} MB each)
+                  {f.help ? ` · ${f.help}` : ""}
+                </span>
+              </button>
+              <input
+                ref={(el) => {
+                  fileInputs.current[f.key] = el;
+                }}
+                type="file"
+                multiple
+                accept={ACCEPT.join(",")}
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden
+                onChange={(e) => addFiles(f.key, e.target.files)}
+              />
+            </div>
+            {fileNote[f.key] && <p className="mt-2 text-[0.8125rem] text-error">{fileNote[f.key]}</p>}
+            {mine.length > 0 && (
+              <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                {mine.map((u) => {
+                  const Icon = u.file.type.startsWith("video/") ? FilmStripIcon : ImageSquareIcon;
+                  return (
+                    <li key={u.id} className="flex items-center gap-3 rounded-[6px] border border-line px-3 py-2.5">
+                      {u.status === "failed" ? <WarningCircleIcon className="size-5 shrink-0 text-error" /> : <Icon className="size-5 shrink-0 text-gold" />}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[0.875rem] font-medium">{u.file.name}</p>
+                        {u.status === "failed" ? (
+                          <p className="text-[0.75rem] text-error">
+                            {u.error}{" "}
+                            <button type="button" onClick={() => retry(u.id)} className="font-semibold underline underline-offset-2">
+                              Try again
+                            </button>
+                          </p>
+                        ) : u.status === "done" ? (
+                          <p className="text-[0.75rem] text-ink-soft">{sizeLabel(u.file.size)} · Uploaded</p>
+                        ) : (
+                          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-sand-deep" role="progressbar" aria-valuenow={u.progress} aria-valuemin={0} aria-valuemax={100} aria-label={`Uploading ${u.file.name}`}>
+                            <div className="h-full bg-gold transition-[width] duration-300" style={{ width: `${u.progress}%` }} />
+                          </div>
+                        )}
+                      </div>
+                      {u.status !== "uploading" && (
+                        <button type="button" onClick={() => remove(u.id)} aria-label={`Remove ${u.file.name}`} className="grid size-9 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-sand hover:text-ink">
+                          <XIcon className="size-4" />
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {errors._files && f === fields.find((x) => x.type === "files") && <p className="mt-2 text-[0.8125rem] font-medium text-error">{errors._files}</p>}
+          </>
+        );
+      }
+      // A question that repeats its section heading, or is the section's only question, keeps its label for screen readers only
+      const quiet = alone || f.label.trim().toLowerCase() === sectionTitle.trim().toLowerCase();
+      return (
+        <fieldset key={f.key} className={cn("min-w-0", widthOf(f))}>
+          {f.type !== "agreement" && (quiet ? <legend className="sr-only">{f.label}</legend> : <Label field={f} as="legend" />)}
+          {help}
+          {body}
+          {errorLine}
+        </fieldset>
+      );
+    }
+
+    let control: React.ReactNode;
+    if (f.type === "textarea") control = <textarea {...common} rows={3} defaultValue={f.defaultValue} className={cn(inputClass, "resize-y")} />;
+    else if (f.type === "select")
+      control = (
+        <select {...common} defaultValue={f.defaultValue} className={cn(inputClass, "appearance-auto pr-3")}>
+          <option value="">{f.placeholder || "Select"}</option>
+          {f.options.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+      );
+    else {
+      const type = { phone: "tel", email: "email", url: "url", date: "date", time: "time" }[f.type as string] ?? "text";
+      const inputMode = NUMERIC.has(f.type) ? "numeric" : f.type === "phone" ? "tel" : f.type === "email" ? "email" : f.type === "url" ? "url" : undefined;
+      const autoComplete = f.type === "phone" ? "tel" : f.type === "email" ? "email" : f.key === "name" ? "name" : undefined;
+      control = <input {...common} type={type} inputMode={inputMode} autoComplete={autoComplete} defaultValue={f.defaultValue} className={inputClass} />;
+    }
+    // Column flex keeps the boxes in a row level when one label wraps to two lines on a phone
+    return (
+      <div key={f.key} className={cn("flex min-w-0 flex-col", widthOf(f))}>
+        <Label field={f} />
+        {help}
+        <div className="mt-auto">{control}</div>
+        {errorLine}
       </div>
+    );
+  };
+
+  const [qBefore, qAfter = null] = form.questionsText.split("{number}");
+
+  return (
+    <form ref={formRef} onSubmit={submit} noValidate className="rounded-[16px] border border-line bg-white p-4 min-[400px]:p-5 sm:p-8">
+      {form.sections.map((s, i) => (
+        <section key={s.id} className={cn("min-w-0", i > 0 && "mt-7 border-t border-line pt-7 sm:mt-8 sm:pt-8")}>
+          <h2 className="font-display text-[1.5rem] leading-tight font-medium sm:text-[1.75rem]">
+            {i + 1}. {s.title}
+          </h2>
+          {s.intro && <p className="mt-1 text-[0.875rem] text-ink-soft">{s.intro}</p>}
+          {s.fields.length > 0 && <div className="mt-4 grid grid-cols-12 gap-x-3 gap-y-4 sm:gap-x-4">{s.fields.map((f) => renderField(f, s.title, s.fields.length === 1))}</div>}
+        </section>
+      ))}
+
       {state === "failed" && (
         <p className="mt-6 font-medium text-error" role="alert">
           That didn&apos;t send. Check your connection and try again, or message us on WhatsApp.
         </p>
       )}
-      <Button type="submit" size="lg" className="mt-8 w-full sm:w-auto" disabled={state === "sending"} icon={state === "sending" ? <CircleNotchIcon className="size-5 animate-spin" /> : undefined}>
-        {state === "sending" ? "Sending" : copy.submitLabel}
-      </Button>
-      {copy.privacyNote && <p className="mt-4 text-[0.8125rem] text-ink-soft">{copy.privacyNote}</p>}
+      <button
+        type="submit"
+        disabled={!allAgreed || state === "sending"}
+        className="mt-6 flex min-h-14 w-full items-center justify-center gap-2.5 rounded-[8px] bg-ink px-4 py-3 text-base font-semibold text-white transition-colors hover:bg-night disabled:cursor-not-allowed disabled:bg-sand-deep disabled:text-ink-soft"
+      >
+        {state === "sending" && <CircleNotchIcon className="size-5 animate-spin" />}
+        {state === "sending" ? "Sending" : uploading && allAgreed ? "Waiting for uploads…" : form.submitLabel}
+      </button>
+      {!allAgreed && agreements.length > 0 && <p className="mt-2 text-center text-[0.8125rem] text-ink-soft">Tick the agreement above to submit.</p>}
+      {form.questionsText && (
+        <p className="mt-4 text-center text-[0.8125rem] text-ink-soft">
+          {qBefore}
+          {qAfter !== null && (
+            <>
+              <WhatsAppLink placement="owners_form" message={form.message} className="font-semibold whitespace-nowrap text-gold-deep underline-offset-2 hover:underline">
+                {whatsappDisplay}
+              </WhatsAppLink>
+              {qAfter}
+            </>
+          )}
+        </p>
+      )}
     </form>
   );
 }

@@ -98,7 +98,9 @@ export default async function VillaPage({ params }: PageProps<"/villas/[slug]">)
           url: `${siteUrl}/villas/${villa.slug}`,
           image: photos.map((p) => p.src),
           telephone: settings.contact.phoneDisplay,
-          priceRange: `${formatINR(villa.priceFrom)}${villa.weekendPrice ? ` – ${formatINR(villa.weekendPrice)}` : ""} per night`,
+          ...(villa.priceFrom !== undefined && {
+            priceRange: `${formatINR(villa.priceFrom)}${villa.weekendPrice ? ` – ${formatINR(villa.weekendPrice)}` : ""} per night`,
+          }),
           numberOfRooms: villa.bedrooms,
           petsAllowed: villa.petFriendly,
           checkinTime: villa.checkIn,
@@ -150,9 +152,12 @@ export default async function VillaPage({ params }: PageProps<"/villas/[slug]">)
                 { label: t.text("quickBedrooms", "Bedrooms"), value: `${villa.bedrooms} · ${fill(t.text("factBathrooms", "{n} baths"), { n: villa.bathrooms })}` },
                 { label: t.text("quickGuests", "Guests"), value: fill(t.text("factGuests", "Up to {n}"), { n: villa.guests.max }) },
                 { label: t.text("quickTimes", "Check-in / out"), value: `${villa.checkIn} / ${villa.checkOut}` },
-                { label: t.text("quickPrice", "Price"), value: `${soon ? cardLabels.soonFromLabel : cardLabels.fromLabel} ${formatINR(villa.priceFrom)} ${cardLabels.perNightLabel}` },
-              ].map((f) => (
-                <div key={f.label} className="rounded-[10px] border border-line bg-white px-4 py-3">
+                ...(villa.priceFrom !== undefined
+                  ? [{ label: t.text("quickPrice", "Price"), value: `${soon ? cardLabels.soonFromLabel : cardLabels.fromLabel} ${formatINR(villa.priceFrom)} ${cardLabels.perNightLabel}` }]
+                  : []),
+              ].map((f, i, all) => (
+                // With the price hidden there are three facts; the last spans the row so no cell sits empty
+                <div key={f.label} className={cn("rounded-[10px] border border-line bg-white px-4 py-3", all.length % 2 && i === all.length - 1 && "col-span-2")}>
                   <dt className="text-[0.75rem] font-semibold tracking-[0.12em] text-gold-deep uppercase">{f.label}</dt>
                   <dd className="mt-1 font-semibold">{f.value}</dd>
                 </div>
@@ -266,7 +271,7 @@ export default async function VillaPage({ params }: PageProps<"/villas/[slug]">)
                 {addOns.map((e) => (
                   <li key={e.slug} className="flex items-baseline justify-between gap-4 border-b border-line pb-2.5">
                     <span className="font-medium">{e.title}</span>
-                    <span className="text-[0.875rem] whitespace-nowrap text-ink-soft">{priceLabel(e.price)}</span>
+                    {e.price && <span className="text-[0.875rem] whitespace-nowrap text-ink-soft">{priceLabel(e.price)}</span>}
                   </li>
                 ))}
               </ul>

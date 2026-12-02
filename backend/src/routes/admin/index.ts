@@ -7,6 +7,7 @@ import { Activity } from "../../models/users.js";
 import { calendarRouter } from "./calendar.js";
 import { crudRouter, inUseBy, slugFrom } from "./crud.js";
 import { dashboardRouter } from "./dashboard.js";
+import { formsRouter } from "./forms.js";
 import { enquiriesRouter, ownerLeadsRouter } from "./leads.js";
 import { mediaRouter } from "./media.js";
 import { pagesRouter } from "./pages.js";
@@ -155,6 +156,7 @@ adminRouter.use(
 );
 
 adminRouter.use("/pages", pagesRouter);
+adminRouter.use("/forms", formsRouter);
 adminRouter.use("/settings", settingsRouter);
 adminRouter.use("/media", mediaRouter);
 adminRouter.use("/users", usersRouter);

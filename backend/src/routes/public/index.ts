@@ -1,7 +1,13 @@
+import path from "node:path";
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
+import multer from "multer";
 import { z } from "zod";
-import { parse } from "../../lib/http.js";
+import { env } from "../../config/env.js";
+import { HttpError, parse } from "../../lib/http.js";
+import { validateSubmission } from "../../lib/forms.js";
+import { getOwnerForm } from "../../lib/owner-form.js";
+import { saveOwnerFile } from "../../lib/storage.js";
 import { Villa } from "../../models/catalog.js";
 import { Enquiry, OwnerLead } from "../../models/leads.js";
 import { buildContentBundle } from "./content.js";
@@ -62,22 +68,31 @@ publicRouter.post("/enquiries", formLimiter, async (req, res) => {
   res.status(201).json({ ok: true, id: doc._id });
 });
 
-/** Owner partnership form (brief §4). */
+/** Photos and videos for the owner onboarding form go to disk first, then into UPLOADS_DIR/owner-leads. */
+const OWNER_FILE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "video/mp4", "video/quicktime"];
+export const OWNER_FILE_MAX_MB = 50;
+
+const ownerUpload = multer({
+  dest: path.join(env.uploadsDir, ".tmp"),
+  limits: { fileSize: OWNER_FILE_MAX_MB * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) =>
+    OWNER_FILE_TYPES.includes(file.mimetype) ? cb(null, true) : cb(new HttpError(415, `${file.originalname} isn't a photo or video we can take (JPG, PNG or MP4)`)),
+});
+
+// 20 files a form, with room for retries
+const uploadLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 60, standardHeaders: "draft-8", legacyHeaders: false, message: { error: "Too many uploads. Please try again shortly." } });
+
+/** One file per request, so owners on mobile data see each file finish and only retry the one that failed. */
+publicRouter.post("/owner-leads/files", uploadLimiter, ownerUpload.single("file"), async (req, res) => {
+  if (!req.file) throw new HttpError(400, "Choose a photo or video");
+  const saved = await saveOwnerFile(req.file.path, { originalName: req.file.originalname, mime: req.file.mimetype });
+  res.status(201).json(saved);
+});
+
+/** Owner listing form on /owners: no sign-in. Answers are checked against the form built in the admin. */
 publicRouter.post("/owner-leads", formLimiter, async (req, res) => {
-  const body = parse(
-    z.object({
-      name: z.string().trim().min(1, "Enter your name").max(120),
-      phone: z.string().trim().regex(/^[+\d][\d\s-]{9,}$/, "Enter a 10-digit mobile number").max(20),
-      location: z.string().trim().min(1, "Enter the village or town the property is in").max(200),
-      rooms: z.coerce.number().int().min(1, "Enter the number of bedrooms").max(100),
-      photos: z.union([z.url("Paste a full link starting with https://"), z.literal("")]).optional(),
-      note: str(2000),
-      source: str(80),
-      page: str(300),
-      attribution: Attribution,
-    }),
-    req.body,
-  );
-  const doc = await OwnerLead.create(body);
+  const meta = parse(z.object({ answers: z.record(z.string(), z.unknown()).default({}), source: str(80), page: str(300), attribution: Attribution }), req.body);
+  const { answers, name, phone } = validateSubmission(await getOwnerForm(), meta.answers);
+  const doc = await OwnerLead.create({ name, phone, answers, agreedAt: new Date(), source: meta.source, page: meta.page, attribution: meta.attribution });
   res.status(201).json({ ok: true, id: doc._id });
 });

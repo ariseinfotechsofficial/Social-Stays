@@ -4,6 +4,7 @@ import {
   BuildingsIcon,
   CalendarDotsIcon,
   ChartLineUpIcon,
+  ClipboardTextIcon,
   ClockCounterClockwiseIcon,
   CompassIcon,
   EnvelopeSimpleIcon,
@@ -37,6 +38,7 @@ export const STAFF_NAV: NavGroup[] = [
     items: [
       { href: "/admin/enquiries", label: "Enquiries", icon: EnvelopeSimpleIcon, perms: ["leads"], count: "newEnquiries" },
       { href: "/admin/owner-leads", label: "Owner leads", icon: HandshakeIcon, perms: ["leads"], count: "newOwnerLeads" },
+      { href: "/admin/owner-form", label: "Owner form", icon: ClipboardTextIcon, perms: ["content"] },
       { href: "/admin/calendar", label: "Calendar", icon: CalendarDotsIcon, perms: ["calendar"] },
     ],
   },

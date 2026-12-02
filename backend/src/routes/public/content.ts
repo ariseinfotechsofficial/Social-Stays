@@ -4,6 +4,8 @@ import { PAGES } from "../../content/registry.js";
 import { Amenity, Destination, Experience, Occasion, Villa, VillaCategory } from "../../models/catalog.js";
 import { FaqGroup, FaqItem, LandingPage, Page, Policy, Redirect, Review, TeamMember } from "../../models/content.js";
 import { getSettings } from "../../models/settings.js";
+import type { FormDef } from "../../lib/forms.js";
+import { getOwnerForm } from "../../lib/owner-form.js";
 
 type Id = Types.ObjectId | string | null | undefined;
 type Img = { src: string; width?: number | null; height?: number | null; alt?: string | null; blur?: string | null } | null | undefined;
@@ -22,8 +24,26 @@ const month = (d?: Date | null) => (d ? new Date(d).toISOString().slice(0, 7) : 
  * Everything the website renders, published items only, with references turned into slugs.
  * The website caches this under one tag and refreshes it when the admin saves anything.
  */
+/** What the website needs to draw the owner form: hidden sections and fields are left out */
+function publicForm(def: FormDef) {
+  return {
+    sections: def.sections
+      .map((s) => ({ id: s.id, title: s.title, intro: s.intro, hidden: s.hidden, fields: s.fields.filter((f) => !f.hidden || f.role) }))
+      .filter((s) => !s.hidden || s.fields.some((f) => f.role))
+      .map(({ hidden: _hidden, ...s }) => ({
+        ...s,
+        fields: s.fields.map((f) => ({ key: f.key, type: f.type, label: f.label, help: f.help, placeholder: f.placeholder, required: f.required || Boolean(f.role), options: f.options, width: f.width, defaultValue: f.defaultValue })),
+      })),
+    submitLabel: def.submitLabel,
+    successTitle: def.successTitle,
+    successBody: def.successBody,
+    questionsText: def.questionsText,
+    message: def.message,
+  };
+}
+
 export async function buildContentBundle() {
-  const [settings, pages, destinations, categories, amenities, villas, experiences, occasions, reviews, faqGroups, faqs, team, policies, landing, redirects] = await Promise.all([
+  const [settings, pages, destinations, categories, amenities, villas, experiences, occasions, reviews, faqGroups, faqs, team, policies, landing, redirects, ownerForm] = await Promise.all([
     getSettings(),
     Page.find().lean(),
     Destination.find({ status: "published" }).sort("order").lean(),
@@ -39,6 +59,7 @@ export async function buildContentBundle() {
     Policy.find({ status: "published" }).sort("order").lean(),
     LandingPage.find({ status: "published" }).lean(),
     Redirect.find({ active: true }).lean(),
+    getOwnerForm(),
   ]);
 
   const slugOf = <T extends { _id: Types.ObjectId }>(list: T[], field: keyof T) => {
@@ -110,8 +131,9 @@ export async function buildContentBundle() {
         tagline: v.tagline,
         summary: v.summary,
         description: v.description,
-        priceFrom: v.priceFrom,
-        weekendPrice: v.weekendPrice || undefined,
+        // Prices leave the server only for villas the team has switched on
+        priceFrom: v.showPrice ? v.priceFrom : undefined,
+        weekendPrice: (v.showPrice && v.weekendPrice) || undefined,
         minNights: v.minNights,
         guests: { base: v.guests?.base ?? 1, max: v.guests?.max ?? 1 },
         bedrooms: v.bedrooms,
@@ -141,7 +163,7 @@ export async function buildContentBundle() {
       title: e.title,
       summary: e.summary,
       description: e.description,
-      price: { amount: e.price?.amount ?? 0, unit: e.price?.unit ?? "", from: Boolean(e.price?.from) },
+      price: e.showPrice ? { amount: e.price?.amount ?? 0, unit: e.price?.unit ?? "", from: Boolean(e.price?.from) } : undefined,
       includes: e.includes,
       photo: image(e.photo),
       availableAt: e.availableAt?.length ? many(e.availableAt, destSlug) : ("all" as const),
@@ -205,5 +227,6 @@ export async function buildContentBundle() {
       seo: seo(l.seo),
     })),
     redirects: redirects.map((r) => ({ from: r.from, to: r.to, permanent: r.permanent })),
+    ownerForm: publicForm(ownerForm),
   };
 }

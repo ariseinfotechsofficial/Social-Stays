@@ -45,14 +45,35 @@ export const Enquiry = model("Enquiry", EnquirySchema);
 
 export const OWNER_LEAD_STATUS = ["new", "contacted", "visit-planned", "onboarded", "not-a-fit"] as const;
 
+/** One answer from the owner form, with the question as it read when the owner submitted it */
+const AnswerSchema = new Schema(
+  {
+    key: { type: String, required: true },
+    label: { type: String, default: "" },
+    type: { type: String, default: "text" },
+    value: { type: Schema.Types.Mixed },
+  },
+  { _id: false },
+);
+
+/**
+ * Owner listing form (/owners). The questions come from the admin's Owner form builder, so each
+ * lead keeps its own copy of question + answer. Leads from the old short form only have
+ * name, phone, location, rooms, photos (a link) and note.
+ */
 const OwnerLeadSchema = new Schema(
   {
     name: { type: String, required: true },
     phone: { type: String, required: true },
-    location: { type: String, required: true },
-    rooms: { type: Number, required: true },
+    answers: { type: [AnswerSchema], default: [] },
+    agreedAt: Date,
+
+    // Older short form
+    location: String,
+    rooms: Number,
     photos: String,
     note: String,
+
     source: String,
     page: String,
     attribution: { type: AttributionSchema, default: () => ({}) },

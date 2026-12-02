@@ -106,6 +106,8 @@ const ExperienceSchema = new Schema(
       unit: { type: String, default: "" },
       from: { type: Boolean, default: false },
     },
+    /** Off = the price is hidden on the website (prices are shown only where the team switches them on) */
+    showPrice: { type: Boolean, default: false },
     includes: { type: [String], default: [] },
     photo: { type: ImageSchema, default: null },
     /** Empty = available at every destination */
@@ -139,6 +141,8 @@ const VillaSchema = new Schema(
     /** Weekday price per night for the whole villa (base guests) */
     priceFrom: { type: Number, required: true, min: 0 },
     weekendPrice: { type: Number, default: 0 },
+    /** Off = no price anywhere on the website for this villa (cards, villa page, "from ₹…" lines) */
+    showPrice: { type: Boolean, default: false },
     guests: { base: { type: Number, default: 2 }, max: { type: Number, default: 2 } },
     minNights: { type: Number, default: 1 },
 

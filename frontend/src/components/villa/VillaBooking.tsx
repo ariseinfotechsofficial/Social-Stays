@@ -16,7 +16,8 @@ export type BookingVilla = {
   slug: string;
   name: string;
   destination: string;
-  priceFrom: number;
+  /** Missing when the team hides this villa's price */
+  priceFrom?: number;
   weekendPrice?: number;
   maxGuests: number;
   baseGuests: number;
@@ -48,6 +49,9 @@ export function TrackVillaView({ slug, name }: { slug: string; name: string }) {
 }
 
 function Price({ villa, labels }: { villa: BookingVilla; labels: CardLabels }) {
+  if (villa.priceFrom === undefined) {
+    return <p className="text-[0.9375rem] text-ink-soft">{fill(labels.baseNote, { n: villa.baseGuests })}.</p>;
+  }
   return (
     <div>
       <p className="flex items-baseline gap-2">
@@ -129,10 +133,14 @@ export function MobileBookingBar({ villa, labels }: { villa: BookingVilla; label
           <div className="container-page flex items-center justify-between gap-4 py-3">
             <div className="min-w-0">
               <p className="truncate text-[0.8125rem] text-ink-soft">{villa.name}</p>
-              <p>
-                <span className="type-price text-xl">{formatINR(villa.priceFrom)}</span>
-                <span className="text-[0.8125rem] text-ink-soft"> {labels.perNightLabel}</span>
-              </p>
+              {villa.priceFrom !== undefined ? (
+                <p>
+                  <span className="type-price text-xl">{formatINR(villa.priceFrom)}</span>
+                  <span className="text-[0.8125rem] text-ink-soft"> {labels.perNightLabel}</span>
+                </p>
+              ) : (
+                <p className="truncate font-display text-xl leading-tight font-medium">{villa.destination}</p>
+              )}
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <CallLink placement="villa_mobile_bar" aria-label={`Call ${site.phone.display}`} className="grid size-12 place-items-center rounded-full border border-line text-ink">

@@ -105,12 +105,17 @@ export const experiences: ResourceConfig = {
       label: "Price",
       render: (d) => {
         const p = d.price as { amount?: number; unit?: string; from?: boolean };
-        return <span className="tabular-nums">{`${p?.from ? "From " : ""}${formatINR(p?.amount)} ${p?.unit ?? ""}`}</span>;
+        return (
+          <span className="tabular-nums">
+            {`${p?.from ? "From " : ""}${formatINR(p?.amount)} ${p?.unit ?? ""}`}
+            {!d.showPrice && <span className="ml-1.5 text-xs text-ink-soft">(hidden)</span>}
+          </span>
+        );
       },
     },
     { label: "Status", render: (d) => <PublishBadge status={d.status} /> },
   ],
-  defaults: { status: "draft", title: "", slug: "", price: { amount: 0, unit: "per person", from: false }, includes: [], availableAt: [] },
+  defaults: { status: "draft", title: "", slug: "", price: { amount: 0, unit: "per person", from: false }, showPrice: false, includes: [], availableAt: [] },
   titleOf: (d) => String(d.title ?? ""),
   viewUrl: (d) => (d.status === "published" ? `/experiences#${d.slug}` : null),
   sections: [
@@ -128,8 +133,9 @@ export const experiences: ResourceConfig = {
     },
     {
       title: "Price",
-      description: "The price shown on the website.",
+      description: "Hidden on the website unless 'Show price on website' is on.",
       fields: [
+        { name: "showPrice", label: "Show price on website", type: "boolean", width: "full" },
         { name: "price.amount", label: "Amount", type: "money", width: "third" },
         { name: "price.unit", label: "Unit", type: "text", width: "third", help: "e.g. per person, per set-up" },
         { name: "price.from", label: 'Show as "From"', type: "boolean", width: "third" },

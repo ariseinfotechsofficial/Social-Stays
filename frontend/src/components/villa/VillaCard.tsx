@@ -91,11 +91,13 @@ export async function VillaCard({ villa, sizes = "(min-width: 1024px) 30vw, (min
                 </Link>
               </h3>
             </div>
-            <p className="shrink-0 text-right">
-              <span className="block text-[0.8125rem] text-ink-soft">{fromLabel}</span>
-              <span className="type-price text-[1.375rem] leading-tight">{formatINR(villa.priceFrom)}</span>
-              <span className="block text-[0.8125rem] text-ink-soft">{perNight}</span>
-            </p>
+            {villa.priceFrom !== undefined && (
+              <p className="shrink-0 text-right">
+                <span className="block text-[0.8125rem] text-ink-soft">{fromLabel}</span>
+                <span className="type-price text-[1.375rem] leading-tight">{formatINR(villa.priceFrom)}</span>
+                <span className="block text-[0.8125rem] text-ink-soft">{perNight}</span>
+              </p>
+            )}
           </div>
           <p className="mt-2 text-[0.9375rem] text-ink-soft">
             {facts}
@@ -134,11 +136,13 @@ export async function VillaCard({ villa, sizes = "(min-width: 1024px) 30vw, (min
                 </Link>
               </h3>
             </div>
-            <p className="shrink-0 pt-1 text-right">
-              <span className="block text-[0.8125rem] text-ink-soft">{fromLabel}</span>
-              <span className="type-price text-[1.375rem] leading-none">{formatINR(villa.priceFrom)}</span>
-              <span className="block text-[0.8125rem] text-ink-soft">{perNight}</span>
-            </p>
+            {villa.priceFrom !== undefined && (
+              <p className="shrink-0 pt-1 text-right">
+                <span className="block text-[0.8125rem] text-ink-soft">{fromLabel}</span>
+                <span className="type-price text-[1.375rem] leading-none">{formatINR(villa.priceFrom)}</span>
+                <span className="block text-[0.8125rem] text-ink-soft">{perNight}</span>
+              </p>
+            )}
           </div>
           <p className="mt-1.5 text-[0.9375rem] text-ink-soft">
             {facts}

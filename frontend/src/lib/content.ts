@@ -51,11 +51,12 @@ export const getPolicy = (c: Content, slug: string) => c.policies.find((p) => p.
 export const getLandingPage = (c: Content, slug: string) => c.landingPages.find((p) => p.slug === slug);
 export const getAmenity = (c: Content, key: string) => c.amenities.find((a) => a.key === key);
 
-/** Lowest weekday price among live villas in a destination */
+/** Lowest weekday price among live villas in a destination whose price is shown; 0 when none is */
 export function startingPrice(c: Content, destination: string) {
   const prices = villasIn(c, destination)
     .filter((v) => v.status === "live")
-    .map((v) => v.priceFrom);
+    .map((v) => v.priceFrom)
+    .filter((p): p is number => typeof p === "number");
   return prices.length ? Math.min(...prices) : 0;
 }
 

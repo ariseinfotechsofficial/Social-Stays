@@ -47,7 +47,7 @@ export default async function ExperiencesPage() {
                       </div>
                       <div className="mt-4 flex items-baseline justify-between gap-4">
                         <h2 className="font-display text-[1.625rem] leading-tight font-medium">{e.title}</h2>
-                        <p className="shrink-0 text-[0.9375rem] font-semibold text-gold-deep">{priceLabel(e.price)}</p>
+                        {e.price && <p className="shrink-0 text-[0.9375rem] font-semibold text-gold-deep">{priceLabel(e.price)}</p>}
                       </div>
                       <p className="mt-2 text-[0.9375rem] leading-relaxed text-ink-soft">{e.description}</p>
                       {e.includes.length > 0 && (

@@ -49,8 +49,8 @@ export type Villa = {
   tagline: string;
   summary: string;
   description: string[];
-  /** Weekday price per night, whole villa */
-  priceFrom: number;
+  /** Weekday price per night, whole villa. Missing when the team hides this villa's price. */
+  priceFrom?: number;
   weekendPrice?: number;
   minNights: number;
   guests: { base: number; max: number };
@@ -83,7 +83,8 @@ export type Experience = {
   title: string;
   summary: string;
   description: string;
-  price: { amount: number; unit: string; from?: boolean };
+  /** Missing when the team hides this experience's price */
+  price?: { amount: number; unit: string; from?: boolean };
   includes: string[];
   photo: Photo | null;
   availableAt: "all" | string[];
@@ -207,4 +208,30 @@ export type Content = {
   policies: Policy[];
   landingPages: LandingPage[];
   redirects: { from: string; to: string; permanent: boolean }[];
+  /** The owner listing form built in the admin (Owner form); missing until the API is updated */
+  ownerForm?: OwnerFormDef;
+};
+
+export type FormFieldType = "text" | "textarea" | "number" | "money" | "phone" | "email" | "url" | "select" | "checkboxes" | "choice" | "yesno" | "date" | "time" | "files" | "agreement";
+
+export type FormField = {
+  key: string;
+  type: FormFieldType;
+  label: string;
+  help: string;
+  placeholder: string;
+  required: boolean;
+  options: string[];
+  width: "full" | "half" | "third" | "quarter";
+  defaultValue: string;
+};
+
+export type OwnerFormDef = {
+  sections: { id: string; title: string; intro: string; fields: FormField[] }[];
+  submitLabel: string;
+  successTitle: string;
+  successBody: string;
+  /** "{number}" becomes the WhatsApp number */
+  questionsText: string;
+  message: string;
 };
