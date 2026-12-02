@@ -51,14 +51,55 @@ const GROUPED = new Set(["checkboxes", "choice", "yesno", "files", "agreement"])
 const digits = (v: string) => v.replace(/[^\d.]/g, "");
 const sizeLabel = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 const id = (key: string) => `of-${key}`;
+/** A copy of the errors with these keys taken out */
+const without = (errors: Record<string, string>, ...keys: string[]) => Object.fromEntries(Object.entries(errors).filter(([k]) => !keys.includes(k)));
 const describedBy = (key: string, error?: string) => (error ? `${id(key)}-error` : undefined);
+
+/** Longest edge the server keeps anyway; shrinking on the phone first makes uploads ~10× faster on mobile data */
+const MAX_EDGE = 2560;
+
+/**
+ * Phone photos are often 5–12 MB. Resize JPG/PNG/WebP to 2560px JPEG in the browser before sending.
+ * Anything the browser can't decode (e.g. HEIC outside Safari), or that doesn't get smaller, goes as it is.
+ */
+async function shrinkPhoto(file: File): Promise<File> {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 1.5 * 1024 * 1024) return file;
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.85));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.(png|webp|jpe?g)$/i, "") + ".jpg", { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
+/** No progress for this long on a mobile connection counts as stalled */
+const STALL_MS = 90_000;
 
 /** Sends one file to the API with progress; the form only submits the saved paths. */
 function sendFile(file: File, onProgress: (pct: number) => void) {
   return new Promise<{ src: string; kind: "image" | "video" | "file" }>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${PUBLIC_API}/api/public/owner-leads/files`);
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
+    // A stalled upload would otherwise hang forever and hold up the form
+    let stall = setTimeout(() => xhr.abort(), STALL_MS);
+    const restartStall = () => {
+      clearTimeout(stall);
+      stall = setTimeout(() => xhr.abort(), STALL_MS);
+    };
+    xhr.upload.onprogress = (e) => {
+      restartStall();
+      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onloadend = () => clearTimeout(stall);
+    xhr.onabort = () => reject(new Error("Upload stalled. Check your connection."));
     xhr.onload = () => {
       let body: { error?: string; src?: string; kind?: "image" | "video" | "file" } = {};
       try {
@@ -74,19 +115,41 @@ function sendFile(file: File, onProgress: (pct: number) => void) {
   });
 }
 
-/** Client-side check, same rules as the API */
+/** Typed amounts and counts: digits with optional ₹, commas, spaces and one decimal point */
+const NUMBER_TEXT = /^₹?\s*\d[\d,\s]*(\.\d+)?$/;
+
+/** Client-side check, same rules as the API, with a message that says what to fix */
 function check(field: FormField, value: unknown): string | undefined {
   const empty = value === undefined || value === "" || value === false || (Array.isArray(value) && !value.length);
   if (empty) {
     if (!field.required) return;
-    if (field.type === "agreement") return "Tick the box to continue.";
-    return ["select", "choice", "yesno", "checkboxes"].includes(field.type) ? "Choose an option." : field.type === "files" ? "Add at least one file." : "Fill this in.";
+    switch (field.type) {
+      case "agreement":
+        return "Tick this box to agree to the terms. The form can't be sent without it.";
+      case "files":
+        return "Add at least one photo or video.";
+      case "checkboxes":
+        return "Required. Tick at least one option.";
+      case "select":
+      case "choice":
+      case "yesno":
+        return "Required. Please choose an option.";
+      case "date":
+        return "Required. Please pick a date.";
+      case "time":
+        return "Required. Please pick a time.";
+      default:
+        return "Required. Please fill this in.";
+    }
   }
   const s = String(value).trim();
-  if (field.type === "phone" && !/^[+\d][\d\s-]{9,19}$/.test(s)) return "Enter a 10-digit number.";
-  if (field.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return "Enter a valid email.";
-  if (field.type === "url" && !/^https?:\/\/\S+$/.test(s)) return "Paste a full link starting with https://";
-  if (NUMERIC.has(field.type) && !Number.isFinite(Number(digits(s)))) return "Enter a number.";
+  if (field.type === "phone" && (!/^[+\d][\d\s-]*$/.test(s) || s.replace(/\D/g, "").length < 10))
+    return "Enter a valid phone number with at least 10 digits, e.g. +91 98765 43210.";
+  if (field.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return "This email doesn't look right. Use the form name@example.com, or leave it empty.";
+  if (field.type === "url" && !/^https?:\/\/\S+\.\S+/.test(s))
+    return field.key === "mapsLink" ? "Paste the full Google Maps link, starting with https:// (in Maps: Share → Copy link)." : "Paste the full link, starting with https://";
+  if (NUMERIC.has(field.type) && !NUMBER_TEXT.test(s)) return field.type === "money" ? "Use numbers only, e.g. 8,000 (no letters like k or lakh)." : "Use numbers only, e.g. 3.";
+  if (NUMERIC.has(field.type) && field.required && Number(digits(s)) <= 0) return "Must be more than 0.";
 }
 
 function Label({ field, as = "label" }: { field: FormField; as?: "label" | "legend" }) {
@@ -109,6 +172,7 @@ export function OwnerForm({ form, whatsappDisplay, termsHref }: { form: OwnerFor
   const [dragging, setDragging] = useState<string | null>(null);
   const [fileNote, setFileNote] = useState<Record<string, string>>({});
   const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  const [failure, setFailure] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
 
@@ -119,7 +183,8 @@ export function OwnerForm({ form, whatsappDisplay, termsHref }: { form: OwnerFor
     if (!next) return;
     const patch = (p: Partial<Upload>) => setUploads((list) => list.map((u) => (u.id === next.id ? { ...u, ...p } : u)));
     patch({ status: "uploading" });
-    sendFile(next.file, (progress) => patch({ progress }))
+    shrinkPhoto(next.file)
+      .then((file) => sendFile(file, (progress) => patch({ progress })))
       .then((saved) => patch({ status: "done", progress: 100, src: saved.src, kind: saved.kind }))
       .catch((err: Error) => patch({ status: "failed", error: err.message }));
   }, [uploads]);
@@ -138,13 +203,32 @@ export function OwnerForm({ form, whatsappDisplay, termsHref }: { form: OwnerFor
     setUploads((u) => [...u, ...picked.slice(0, Math.max(room, 0)).map((file) => ({ id: `${file.name}-${file.size}-${Math.random().toString(36).slice(2)}`, field, file, status: "queued" as const, progress: 0 }))]);
     const input = fileInputs.current[field];
     if (input) input.value = "";
+    if (picked.length) clearFileErrors(field);
   };
 
-  const retry = (uid: string) => setUploads((list) => list.map((u) => (u.id === uid ? { ...u, status: "queued", progress: 0, error: undefined } : u)));
-  const remove = (uid: string) => setUploads((list) => list.filter((u) => u.id !== uid || u.status === "uploading"));
+  const clearFileErrors = (field: string) => setErrors((e) => without(e, "_files", field));
+  const retry = (uid: string) => {
+    setUploads((list) => list.map((u) => (u.id === uid ? { ...u, status: "queued", progress: 0, error: undefined } : u)));
+    clearFileErrors(uploads.find((u) => u.id === uid)?.field ?? "");
+  };
+  const remove = (uid: string) => {
+    setUploads((list) => list.filter((u) => u.id !== uid || u.status === "uploading"));
+    clearFileErrors(uploads.find((u) => u.id === uid)?.field ?? "");
+  };
 
   const uploading = uploads.some((u) => u.status === "queued" || u.status === "uploading");
+  const uploadsDone = uploads.filter((u) => u.status === "done").length;
   const allAgreed = agreements.every((f) => agreed[f.key]);
+  // Pressing Submit while files are still uploading sends the form as soon as they finish
+  const [sendWhenUploaded, setSendWhenUploaded] = useState(false);
+  useEffect(() => {
+    if (!sendWhenUploaded || uploading) return;
+    const t = setTimeout(() => {
+      setSendWhenUploaded(false);
+      formRef.current?.requestSubmit();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [sendWhenUploaded, uploading]);
 
   const collect = (formData: FormData) => {
     const values: Record<string, unknown> = {};
@@ -154,7 +238,7 @@ export function OwnerForm({ form, whatsappDisplay, termsHref }: { form: OwnerFor
       else if (f.type === "files") values[f.key] = uploads.filter((u) => u.field === f.key && u.status === "done" && u.src).map((u) => ({ src: u.src, name: u.file.name, kind: u.kind ?? "image", size: u.file.size }));
       else {
         const v = String(formData.get(f.key) ?? "").trim();
-        values[f.key] = NUMERIC.has(f.type) ? digits(v) : v;
+        values[f.key] = v;
       }
     }
     return values;
@@ -168,20 +252,27 @@ export function OwnerForm({ form, whatsappDisplay, termsHref }: { form: OwnerFor
       const err = check(f, values[f.key]);
       if (err) next[f.key] = err;
     }
-    if (uploading) next._files = "Wait for your photos to finish uploading.";
+    // A failed file would otherwise be dropped without the owner noticing
+    if (uploads.some((u) => u.status === "failed")) next._files = "Some files didn't upload. Tap “Try again” or remove them.";
     setErrors(next);
     if (Object.keys(next).length) {
       requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid=true], [data-error=true]")?.focus());
       return;
     }
+    if (uploading) {
+      setSendWhenUploaded(true);
+      return;
+    }
 
     setState("sending");
+    setFailure("");
     try {
       const a = getAttribution();
       await api("/owner-leads", {
         method: "POST",
         json: {
-          answers: values,
+          // Amounts are checked as typed above, then sent as plain numbers
+          answers: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, NUMERIC.has(fields.find((x) => x.key === k)?.type ?? "") ? digits(String(v)) : v])),
           source: describeAttribution(a),
           page: window.location.pathname,
           attribution: { source: a.source, medium: a.medium, campaign: a.campaign, landing: a.landingPage, label: describeAttribution(a) },
@@ -198,6 +289,13 @@ export function OwnerForm({ form, whatsappDisplay, termsHref }: { form: OwnerFor
         requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid=true], [data-error=true]")?.focus());
         return;
       }
+      setFailure(
+        err instanceof ApiError
+          ? err.status === 429
+            ? "Too many attempts from this connection. Wait 10 minutes and try again, or send your details on WhatsApp."
+            : `The server couldn't save your form (${err.message}). Please try again, or send your details on WhatsApp.`
+          : "Your form didn't reach us. Check your internet connection and press the button again. Your answers are still here.",
+      );
       setState("failed");
     }
   };
@@ -211,6 +309,30 @@ export function OwnerForm({ form, whatsappDisplay, termsHref }: { form: OwnerFor
       </div>
     );
   }
+
+  /** Scrolls to a field and puts the cursor in it */
+  const jumpTo = (key: string) => {
+    const form = formRef.current;
+    if (!form) return;
+    const k = CSS.escape(key);
+    const el = form.querySelector<HTMLElement>(`#${CSS.escape(id(key))}`) ?? form.querySelector<HTMLElement>(`[data-field="${k}"] input, [data-field="${k}"] button`);
+    el?.scrollIntoView({ block: "center", behavior: "smooth" });
+    el?.focus({ preventScroll: true });
+  };
+
+  /** Once a field has an error, re-check it as the owner types, so the message goes away when it is fixed */
+  const recheck = (key: string) => {
+    if (!key || !(key in errors) || !formRef.current) return;
+    const field = fields.find((x) => x.key === key);
+    if (!field) return;
+    const message = check(field, collect(new FormData(formRef.current))[key]);
+    setErrors((e) => {
+      const next = { ...e };
+      if (message) next[key] = message;
+      else delete next[key];
+      return next;
+    });
+  };
 
   const renderField = (f: FormField, sectionTitle: string, alone: boolean) => {
     const error = errors[f.key];
@@ -257,7 +379,11 @@ export function OwnerForm({ form, whatsappDisplay, termsHref }: { form: OwnerFor
             <input
               type="checkbox"
               checked={Boolean(agreed[f.key])}
-              onChange={(e) => setAgreed((a) => ({ ...a, [f.key]: e.target.checked }))}
+              onChange={(e) => {
+                const on = e.target.checked;
+                setAgreed((a) => ({ ...a, [f.key]: on }));
+                if (on) setErrors((e) => without(e, f.key));
+              }}
               data-error={!!error}
               aria-describedby={describedBy(f.key, error)}
               className="mt-1 size-4.5 shrink-0 accent-gold"
@@ -321,14 +447,17 @@ export function OwnerForm({ form, whatsappDisplay, termsHref }: { form: OwnerFor
             </div>
             {fileNote[f.key] && <p className="mt-2 text-[0.8125rem] text-error">{fileNote[f.key]}</p>}
             {mine.length > 0 && (
-              <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+              // grid-cols-1 (minmax(0, 1fr)) and min-w-0 let long phone file names truncate instead of stretching the row
+              <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {mine.map((u) => {
                   const Icon = u.file.type.startsWith("video/") ? FilmStripIcon : ImageSquareIcon;
                   return (
-                    <li key={u.id} className="flex items-center gap-3 rounded-[6px] border border-line px-3 py-2.5">
+                    <li key={u.id} className="flex min-w-0 items-center gap-3 rounded-[6px] border border-line px-3 py-2.5">
                       {u.status === "failed" ? <WarningCircleIcon className="size-5 shrink-0 text-error" /> : <Icon className="size-5 shrink-0 text-gold" />}
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[0.875rem] font-medium">{u.file.name}</p>
+                        <p className="truncate text-[0.875rem] font-medium" title={u.file.name}>
+                          {u.file.name}
+                        </p>
                         {u.status === "failed" ? (
                           <p className="text-[0.75rem] text-error">
                             {u.error}{" "}
@@ -361,7 +490,7 @@ export function OwnerForm({ form, whatsappDisplay, termsHref }: { form: OwnerFor
       // A question that repeats its section heading, or is the section's only question, keeps its label for screen readers only
       const quiet = alone || f.label.trim().toLowerCase() === sectionTitle.trim().toLowerCase();
       return (
-        <fieldset key={f.key} className={cn("min-w-0", widthOf(f))}>
+        <fieldset key={f.key} data-field={f.key} className={cn("min-w-0", widthOf(f))}>
           {f.type !== "agreement" && (quiet ? <legend className="sr-only">{f.label}</legend> : <Label field={f} as="legend" />)}
           {help}
           {body}
@@ -403,7 +532,7 @@ export function OwnerForm({ form, whatsappDisplay, termsHref }: { form: OwnerFor
   const [qBefore, qAfter = null] = form.questionsText.split("{number}");
 
   return (
-    <form ref={formRef} onSubmit={submit} noValidate className="rounded-[16px] border border-line bg-white p-4 min-[400px]:p-5 sm:p-8">
+    <form ref={formRef} onSubmit={submit} onChange={(e) => recheck((e.target as unknown as HTMLInputElement).name)} noValidate className="rounded-[16px] border border-line bg-white p-4 min-[400px]:p-5 sm:p-8">
       {form.sections.map((s, i) => (
         <section key={s.id} className={cn("min-w-0", i > 0 && "mt-7 border-t border-line pt-7 sm:mt-8 sm:pt-8")}>
           <h2 className="font-display text-[1.5rem] leading-tight font-medium sm:text-[1.75rem]">
@@ -415,19 +544,49 @@ export function OwnerForm({ form, whatsappDisplay, termsHref }: { form: OwnerFor
       ))}
 
       {state === "failed" && (
-        <p className="mt-6 font-medium text-error" role="alert">
-          That didn&apos;t send. Check your connection and try again, or message us on WhatsApp.
+        <p className="mt-6 rounded-[8px] bg-error/8 px-4 py-3 text-[0.9375rem] font-medium text-error" role="alert">
+          {failure}
         </p>
       )}
       <button
         type="submit"
-        disabled={!allAgreed || state === "sending"}
+        disabled={!allAgreed || state === "sending" || sendWhenUploaded}
         className="mt-6 flex min-h-14 w-full items-center justify-center gap-2.5 rounded-[8px] bg-ink px-4 py-3 text-base font-semibold text-white transition-colors hover:bg-night disabled:cursor-not-allowed disabled:bg-sand-deep disabled:text-ink-soft"
       >
-        {state === "sending" && <CircleNotchIcon className="size-5 animate-spin" />}
-        {state === "sending" ? "Sending" : uploading && allAgreed ? "Waiting for uploads…" : form.submitLabel}
+        {(state === "sending" || sendWhenUploaded) && <CircleNotchIcon className="size-5 animate-spin" />}
+        {state === "sending" ? "Sending" : sendWhenUploaded ? `Uploading files (${uploadsDone} of ${uploads.length})…` : form.submitLabel}
       </button>
-      {!allAgreed && agreements.length > 0 && <p className="mt-2 text-center text-[0.8125rem] text-ink-soft">Tick the agreement above to submit.</p>}
+      {/* Feedback right under the button, so a press never looks like nothing happened */}
+      {sendWhenUploaded ? (
+        <p className="mt-2 text-center text-[0.8125rem] text-ink-soft" role="status">
+          Your form sends by itself once the files finish. Keep this page open.
+        </p>
+      ) : Object.keys(errors).length > 0 ? (
+        <div className="mt-3 rounded-[8px] bg-error/8 px-4 py-3 text-[0.875rem] text-error" role="alert">
+          <p className="font-semibold">
+            {Object.keys(errors).length === 1 ? "One thing needs fixing before we can send this:" : `${Object.keys(errors).length} things need fixing before we can send this:`}
+          </p>
+          <ul className="mt-1.5 list-disc space-y-1 pl-5">
+            {Object.entries(errors).map(([key, message]) => {
+              const field = fields.find((x) => x.key === key);
+              return (
+                <li key={key}>
+                  <button type="button" onClick={() => jumpTo(field ? key : fields.find((x) => x.type === "files")?.key ?? key)} className="text-left font-semibold underline underline-offset-2">
+                    {field ? (field.type === "agreement" ? "Agreement" : field.label) : "Photos & videos"}
+                  </button>
+                  : {message}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : uploading && allAgreed ? (
+        <p className="mt-2 text-center text-[0.8125rem] text-ink-soft">
+          Files uploading ({uploadsDone} of {uploads.length}). You can submit now; it sends when they finish.
+        </p>
+      ) : (
+        !allAgreed && agreements.length > 0 && <p className="mt-2 text-center text-[0.8125rem] text-ink-soft">Tick the agreement above to submit.</p>
+      )}
       {form.questionsText && (
         <p className="mt-4 text-center text-[0.8125rem] text-ink-soft">
           {qBefore}
