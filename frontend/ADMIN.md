@@ -16,6 +16,7 @@ It is kept separate from the public site:
 | Dashboard | New enquiries and owner leads, enquiry trends, listing requests, recent activity |
 | Enquiries, Owner leads | Inboxes with status, notes, WhatsApp/call buttons, CSV export. Welcome pop-up leads show the form "Welcome pop-up" |
 | Calendar | Which nights each villa is blocked (e.g. stays confirmed on WhatsApp). The website shows those nights as unavailable; reasons and notes stay in the admin |
+| Special prices | Increase prices for many villas at once for a date range (% or ₹), and remove an increase from all of them together |
 | Villas … Occasions | The catalogue |
 | Pages & sections | Every heading, paragraph, photo and button on the website; show/hide and reorder sections |
 | Reviews … Ad landing pages, Media library | The rest of the website content and the photo library |

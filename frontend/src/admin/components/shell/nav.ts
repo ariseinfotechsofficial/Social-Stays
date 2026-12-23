@@ -21,6 +21,7 @@ import {
   SparkleIcon,
   StackIcon,
   StarIcon,
+  TrendUpIcon,
   UserCircleIcon,
   UsersThreeIcon,
 } from "@phosphor-icons/react";
@@ -46,6 +47,7 @@ export const STAFF_NAV: NavGroup[] = [
     label: "Villas",
     items: [
       { href: "/admin/villas", label: "Villas", icon: BedIcon, perms: ["catalog"] },
+      { href: "/admin/special-prices", label: "Special prices", icon: TrendUpIcon, perms: ["catalog"] },
       { href: "/admin/destinations", label: "Destinations", icon: CompassIcon, perms: ["catalog"] },
       { href: "/admin/experiences", label: "Experiences", icon: SparkleIcon, perms: ["catalog"] },
       { href: "/admin/categories", label: "Villa categories", icon: StackIcon, perms: ["catalog"] },
