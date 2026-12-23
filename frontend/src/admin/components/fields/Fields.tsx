@@ -4,6 +4,7 @@ import { CaretDownIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon } from "@phosph
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { ImageField, ImagesField } from "@admin/components/fields/ImageFields";
+import { VideosField } from "@admin/components/fields/VideosField";
 import type { FieldDef, FormValue } from "@admin/components/fields/types";
 import { DragHandle, Sortable } from "@admin/components/sortable";
 import { Button } from "@admin/components/ui/button";
@@ -11,7 +12,7 @@ import { Checkbox, Field, Input, MoneyInput, Select, Switch, Textarea } from "@a
 import { Dialog } from "@admin/components/ui/overlay";
 import { api, type ListResponse } from "@admin/lib/api";
 import { AMENITY_ICONS } from "@admin/lib/icons";
-import type { ImageValue } from "@admin/lib/media";
+import type { ImageValue, VideoValue } from "@admin/lib/media";
 import { cn, getPath, slugify } from "@admin/lib/utils";
 
 const WIDTH = { full: "sm:col-span-6", half: "sm:col-span-3", third: "sm:col-span-2", "two-thirds": "sm:col-span-4" };
@@ -58,7 +59,7 @@ function ListField({ def, value, onChange, errors, path }: { def: Extract<FieldD
   const list = value ?? [];
   const [openIdx, setOpenIdx] = useState<number | null>(null);
   const titleOf = (item: FormValue, i: number) => {
-    const t = def.titleKey ? getPath(item, def.titleKey) : item.title ?? item.name ?? item.q ?? item.label;
+    const t = def.titleOf ? def.titleOf(item) : def.titleKey ? getPath(item, def.titleKey) : item.title ?? item.name ?? item.q ?? item.label;
     return typeof t === "string" && t ? t : `${def.itemLabel ?? "Item"} ${i + 1}`;
   };
   return (
@@ -411,6 +412,8 @@ export function Fields({
             return wrap(<ImageField value={v as ImageValue | null} onChange={(img) => setAt(f.name, img)} folder={f.folder} />);
           case "images":
             return wrap(<ImagesField value={v as ImageValue[]} onChange={(imgs) => setAt(f.name, imgs)} folder={f.folder} />);
+          case "videos":
+            return wrap(<VideosField value={v as VideoValue[]} onChange={(vids) => setAt(f.name, vids)} folder={f.folder} />);
           case "strings":
             return wrap(<StringsField value={v as string[]} onChange={(x) => setAt(f.name, x)} placeholder={f.placeholder} itemLabel={f.itemLabel} rows={f.rows} />);
           case "list":

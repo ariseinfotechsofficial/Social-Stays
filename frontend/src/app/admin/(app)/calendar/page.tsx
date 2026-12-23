@@ -10,7 +10,7 @@ export default function CalendarPage() {
   if (!can("calendar")) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Calendar" description="Your team's record of which nights each villa is taken. Click a free night to block it, or a block to lift it. The website doesn't show this." />
+      <PageHeader title="Calendar" description="Mark villas unavailable for certain dates. Click a free night to block it, or a block to lift it. Guests on the website see blocked nights as unavailable straight away." />
       <AvailabilityCalendar endpoint="/admin/calendar" blocksEndpoint="/admin/calendar/blocks" />
     </>
   );

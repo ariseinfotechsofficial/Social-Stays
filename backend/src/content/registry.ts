@@ -87,7 +87,7 @@ export const SECTION_TYPES: SectionType[] = [
       { name: "overlay", label: "Photo darkening (%)", type: "number", help: "How dark the layer over the photo is, so the text stays readable. 0 = none, 80 = very dark. Default 45." },
       t("caption", "Photo caption", "Small credit in the corner, e.g. 'Pictured: Shipra Farm, Ujjain'"),
       t("captionHref", "Caption link"),
-      t("submitLabel", "Form button label"),
+      t("submitLabel", "Search button label", "Opens the villas list for the chosen destination, dates and guests"),
       t("mobileNote", "Note under the form on phones"),
     ],
   },
@@ -157,6 +157,8 @@ export const SECTION_TYPES: SectionType[] = [
       t("emptyTitle", "No results: heading"),
       ta("emptyBody", "No results: text"),
       t("emptyReset", "No results: reset link"),
+      t("searchLabel", "Search button"),
+      t("unavailableLabel", "Label on villas that are taken", "Shown on the photo when the villa is blocked for the dates the guest picked"),
     ],
   },
 

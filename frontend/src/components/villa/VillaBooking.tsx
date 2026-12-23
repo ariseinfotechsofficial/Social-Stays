@@ -8,22 +8,15 @@ import { EnquiryForm } from "@/components/enquiry/EnquiryForm";
 import { CallLink, WhatsAppLink } from "@/components/layout/ContactLinks";
 import { useSite } from "@/components/layout/SiteProvider";
 import { Button, buttonClasses } from "@/components/ui/Button";
+import { NightlyPrice } from "@/components/villa/StayPrice";
 import { track } from "@/lib/analytics";
 import { fill } from "@/lib/fill";
-import { formatINR } from "@/lib/utils";
+import type { EnquiryVilla } from "@/lib/enquiry-villa";
 
-export type BookingVilla = {
-  slug: string;
-  name: string;
-  destination: string;
-  /** Missing when the team hides this villa's price */
-  priceFrom?: number;
-  weekendPrice?: number;
-  maxGuests: number;
+export type BookingVilla = EnquiryVilla & {
   baseGuests: number;
   status: "live" | "coming-soon";
   openingNote?: string;
-  whatsappNumber?: string;
 };
 
 /** Editable text from Pages → Villa page */
@@ -52,16 +45,26 @@ function Price({ villa, labels }: { villa: BookingVilla; labels: CardLabels }) {
   if (villa.priceFrom === undefined) {
     return <p className="text-[0.9375rem] text-ink-soft">{fill(labels.baseNote, { n: villa.baseGuests })}.</p>;
   }
+  const [before, after = ""] = labels.weekendNote.split("{price}");
   return (
     <div>
       <p className="flex items-baseline gap-2">
         <span className="text-[0.875rem] text-ink-soft">{villa.status === "live" ? labels.fromLabel : labels.soonFromLabel}</span>
-        <span className="type-price text-[2rem] leading-none">{formatINR(villa.priceFrom)}</span>
+        <span className="type-price text-[2rem] leading-none">
+          <NightlyPrice rates={villa} />
+        </span>
         <span className="text-[0.875rem] text-ink-soft">{labels.perNightLabel}</span>
       </p>
       <p className="mt-1.5 text-[0.8125rem] text-ink-soft">
         {fill(labels.baseNote, { n: villa.baseGuests })}
-        {villa.weekendPrice ? `; ${fill(labels.weekendNote, { price: formatINR(villa.weekendPrice) })}` : ""}.
+        {villa.weekendPrice ? (
+          <>
+            ; {before}
+            <NightlyPrice rates={villa} kind="weekend" />
+            {after}
+          </>
+        ) : null}
+        .
       </p>
     </div>
   );
@@ -93,7 +96,7 @@ export function VillaEnquiryCard({ villa, labels }: { villa: BookingVilla; label
         <Price villa={villa} labels={labels} />
       </div>
       <EnquiryForm
-        villa={{ name: villa.name, slug: villa.slug, destination: villa.destination, maxGuests: villa.maxGuests, whatsappNumber: villa.whatsappNumber }}
+        villa={villa}
         placement="villa_sidebar"
         submitLabel={labels.cardButton}
       />
@@ -135,7 +138,9 @@ export function MobileBookingBar({ villa, labels }: { villa: BookingVilla; label
               <p className="truncate text-[0.8125rem] text-ink-soft">{villa.name}</p>
               {villa.priceFrom !== undefined ? (
                 <p>
-                  <span className="type-price text-xl">{formatINR(villa.priceFrom)}</span>
+                  <span className="type-price text-xl">
+                    <NightlyPrice rates={villa} />
+                  </span>
                   <span className="text-[0.8125rem] text-ink-soft"> {labels.perNightLabel}</span>
                 </p>
               ) : (
@@ -152,7 +157,7 @@ export function MobileBookingBar({ villa, labels }: { villa: BookingVilla; label
                   onClick={() =>
                     openEnquiry({
                       title: labels.cardButton,
-                      villa: { name: villa.name, slug: villa.slug, destination: villa.destination, maxGuests: villa.maxGuests, whatsappNumber: villa.whatsappNumber },
+                      villa,
                     })
                   }
                 >

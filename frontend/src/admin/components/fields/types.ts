@@ -23,8 +23,9 @@ export type FieldDef =
   | (Base & { type: "date" })
   | (Base & { type: "image"; folder?: string })
   | (Base & { type: "images"; folder?: string })
+  | (Base & { type: "videos"; folder?: string })
   | (Base & { type: "strings"; itemLabel?: string; placeholder?: string; rows?: number })
-  | (Base & { type: "list"; fields: FieldDef[]; itemLabel?: string; titleKey?: string })
+  | (Base & { type: "list"; fields: FieldDef[]; itemLabel?: string; titleKey?: string; /** Row title built from several fields; empty falls back to the default */ titleOf?: (item: Record<string, unknown>) => string })
   | (Base & {
       type: "ref";
       endpoint: string;

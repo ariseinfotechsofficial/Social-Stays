@@ -3,21 +3,25 @@
 import { WhatsappLogoIcon } from "@phosphor-icons/react/dist/ssr";
 import { useId, useState } from "react";
 import type { DateRange } from "react-day-picker";
-import { DatesField, GuestsField, GuestsSelect, SelectField } from "@/components/enquiry/fields";
+import { ContactFields } from "@/components/enquiry/ContactFields";
+import { DatesField, GuestsField, SelectField } from "@/components/enquiry/fields";
 import { useSite } from "@/components/layout/SiteProvider";
 import { Button } from "@/components/ui/Button";
+import { isTaken, useAvailability } from "@/lib/availability";
+import type { EnquiryVilla } from "@/lib/enquiry-villa";
+import { NAME_ERROR, PHONE_ERROR, normalisePhone } from "@/lib/phone";
+import { nightKey, quoteStay, stayNights } from "@/lib/pricing";
+import { lastStay } from "@/lib/stay";
+import { cn, formatINR, pluralise } from "@/lib/utils";
 import { openWhatsAppEnquiry } from "@/lib/whatsapp";
-import { cn } from "@/lib/utils";
 
 export type EnquiryPrefill = {
-  villa?: { name: string; slug: string; destination: string; maxGuests: number; /** Per-villa WhatsApp number */ whatsappNumber?: string };
+  villa?: EnquiryVilla;
   destination?: string;
   occasion?: string;
 };
 
 type Props = EnquiryPrefill & {
-  /** "bar" = one row on large screens (home hero); "compact" = 2×2 grid for phones; "stack" = vertical card */
-  layout?: "bar" | "compact" | "stack";
   /** Where the form sits, sent with the tracking event */
   placement: string;
   submitLabel?: string;
@@ -26,25 +30,44 @@ type Props = EnquiryPrefill & {
 };
 
 /**
- * The enquiry flow from the brief: destination, dates, guests, occasion →
- * opens WhatsApp with a pre-filled message including the villa and traffic source.
+ * The enquiry flow from the brief: destination, dates, guests, occasion, plus a compulsory name and
+ * mobile → saved to the admin's Enquiries → opens WhatsApp with a pre-filled message.
+ * Starts with whatever the guest last searched for. For a villa, taken nights can't be picked and the
+ * price of the chosen dates is shown (when the team shows that villa's price).
  */
-export function EnquiryForm({ villa, destination, occasion, layout = "stack", placement, submitLabel, className, onSubmitted }: Props) {
+export function EnquiryForm({ villa, destination, occasion, placement, submitLabel, className, onSubmitted }: Props) {
   const id = useId();
   const site = useSite();
-  const destinationOptions = site.destinations.map((d) => ({ value: d.name, label: d.name }));
-  const occasionOptions = site.enquiry.occasions.map((o) => ({ value: o, label: o }));
-  const defaultLabel = site.enquiry.submitLabel || "Enquire on WhatsApp";
   const e = site.enquiry;
-  const destLabel = e.destinationLabel || "Destination";
-  const occLabel = e.occasionLabel || "Occasion";
-  const [dest, setDest] = useState(destination ?? "");
-  const [range, setRange] = useState<DateRange | undefined>();
-  const [guests, setGuests] = useState(0);
-  const [occ, setOcc] = useState(occasion ?? "");
+  const maxGuests = villa?.maxGuests ?? 30;
+  const [dest, setDest] = useState(() => destination ?? site.destinations.find((d) => d.slug === lastStay().destination)?.name ?? "");
+  const [range, setRange] = useState<DateRange | undefined>(() => lastStay().range);
+  const [guests, setGuests] = useState(() => Math.min(lastStay().guests, maxGuests));
+  const [occ, setOcc] = useState(() => occasion ?? lastStay().occasion);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [errors, setErrors] = useState<{ name?: string; phone?: string }>({});
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const nights = range?.from ? stayNights(range.from, range.to) : [];
+  const availability = useAvailability(Boolean(villa), range?.from ? `${nightKey(range.from)}/${nights.length}` : "");
+  const blocked = villa ? availability.nights[villa.slug] : undefined;
+  const taken = isTaken(blocked, nights);
+  const quote = villa && range?.to && !taken ? quoteStay(villa, nights) : null;
+
+  const submit = (ev: React.FormEvent) => {
+    ev.preventDefault();
+    const cleanName = name.trim();
+    const mobile = normalisePhone(phone);
+    const next = { name: cleanName.length < 2 ? NAME_ERROR : undefined, phone: mobile ? undefined : PHONE_ERROR };
+    setErrors(next);
+    if (next.name || !mobile) {
+      document.getElementById(`${id}-${next.name ? "name" : "phone"}`)?.focus();
+      return;
+    }
+    if (taken) {
+      document.getElementById(`${id}-dates`)?.focus();
+      return;
+    }
     openWhatsAppEnquiry(
       {
         villa: villa ? { name: villa.name, slug: villa.slug, destination: villa.destination } : undefined,
@@ -53,6 +76,8 @@ export function EnquiryForm({ villa, destination, occasion, layout = "stack", pl
         checkOut: range?.to,
         guests: guests || undefined,
         occasion: occ || undefined,
+        name: cleanName,
+        phone: `+91${mobile}`,
       },
       placement,
       villa?.whatsappNumber || site.whatsappNumber,
@@ -61,74 +86,52 @@ export function EnquiryForm({ villa, destination, occasion, layout = "stack", pl
     onSubmitted?.();
   };
 
-  const bar = layout === "bar";
-
-  if (layout === "compact") {
-    // Hairline grid: cells sit on a 1px gap over the line colour
-    const tile = "bg-white px-4 py-3";
-    return (
-      <form onSubmit={submit} className={cn("overflow-hidden rounded-[14px] bg-white", className)} aria-label="Check availability">
-        <div className="grid grid-cols-2 gap-px bg-line md:grid-cols-4">
-          {!villa && (
-            <SelectField id={`${id}-dest`} label={destLabel} value={dest} onChange={setDest} options={destinationOptions} placeholder={e.destinationShort || "Anywhere"} className={tile} />
-          )}
-          <DatesField id={`${id}-dates`} range={range} onChange={setRange} compact className={tile} />
-          <GuestsSelect id={`${id}-guests`} value={guests} onChange={setGuests} max={villa?.maxGuests ?? 30} className={tile} />
-          <SelectField id={`${id}-occasion`} label={occLabel} value={occ} onChange={setOcc} options={occasionOptions} placeholder={e.occasionShort || "Getaway"} className={tile} />
-        </div>
-        <div className="border-t border-line p-2.5">
-          <Button type="submit" size="lg" className="w-full" icon={<WhatsappLogoIcon weight="regular" className="size-5" />}>
-            {submitLabel ?? defaultLabel}
-          </Button>
-        </div>
-      </form>
-    );
-  }
-
-  const cell = bar
-    ? "px-5 py-3.5 lg:px-6 lg:py-0 border-b border-line lg:border-b-0 lg:border-r"
-    : "px-4 py-3 border-b border-line";
+  const cell = "px-4 py-3 border-b border-line";
 
   return (
-    <form
-      onSubmit={submit}
-      className={cn(
-        "bg-white",
-        bar ? "grid rounded-[6px] lg:h-[5.25rem] lg:grid-cols-[1.1fr_1.25fr_1.15fr_1.1fr_auto] lg:items-center lg:rounded-full lg:pl-3" : "flex flex-col",
-        className,
-      )}
-      aria-label={villa ? `Enquire about ${villa.name}` : "Check availability"}
-    >
+    <form onSubmit={submit} noValidate className={cn("flex flex-col bg-white", className)} aria-label={villa ? `Enquire about ${villa.name}` : "Check availability"}>
       {!villa && (
         <SelectField
           id={`${id}-dest`}
-          label={destLabel}
+          label={e.destinationLabel || "Destination"}
           value={dest}
           onChange={setDest}
-          options={destinationOptions}
+          options={site.destinations.map((d) => ({ value: d.name, label: d.name }))}
           placeholder={e.destinationPlaceholder || "Anywhere near Indore"}
           className={cell}
         />
       )}
-      <DatesField id={`${id}-dates`} range={range} onChange={setRange} className={cell} />
-      <GuestsField id={`${id}-guests`} value={guests} onChange={setGuests} max={villa?.maxGuests ?? 30} className={cell} />
+      <DatesField id={`${id}-dates`} range={range} onChange={setRange} unavailable={blocked} className={cell} />
+      <GuestsField id={`${id}-guests`} value={guests} onChange={setGuests} max={maxGuests} className={cell} />
       <SelectField
         id={`${id}-occasion`}
-        label={occLabel}
+        label={e.occasionLabel || "Occasion"}
         value={occ}
         onChange={setOcc}
-        options={occasionOptions}
+        options={e.occasions.map((o) => ({ value: o, label: o }))}
         placeholder={e.occasionPlaceholder || "Just a getaway"}
-        className={cn(cell, bar && "lg:border-r-0")}
+        className={cell}
       />
-      <div className={cn(bar ? "p-3 lg:p-2" : "p-4 pt-5")}>
-        <Button
-          type="submit"
-          size="lg"
-          className={cn("w-full", bar && "lg:h-[4.25rem] lg:px-8")}
-          icon={<WhatsappLogoIcon weight="regular" className="size-5" />}
-        >
-          {submitLabel ?? defaultLabel}
+      <ContactFields id={id} name={name} phone={phone} onName={setName} onPhone={setPhone} errors={errors} />
+      <div aria-live="polite">
+        {taken && villa && (
+          <p className="mx-4 mt-4 rounded-[6px] bg-error/5 px-3.5 py-2.5 text-[0.875rem] font-medium text-error">{villa.name} is taken on these dates. Please choose other dates.</p>
+        )}
+        {quote && (
+          <div className="mx-4 mt-4 rounded-[6px] bg-sand px-3.5 py-2.5">
+            <p className="flex items-baseline justify-between gap-3">
+              <span className="text-[0.875rem] text-ink-soft">Total for {pluralise(quote.nights, "night")}</span>
+              <span className="type-price text-[1.375rem] leading-none">{formatINR(quote.total)}</span>
+            </p>
+            <p className="mt-1 text-[0.8125rem] text-ink-soft">
+              {quote.lines.map((l) => `${pluralise(l.nights, "night")} × ${formatINR(l.price)}`).join(" + ")}. We confirm the final price on WhatsApp.
+            </p>
+          </div>
+        )}
+      </div>
+      <div className="p-4 pt-5">
+        <Button type="submit" size="lg" className="w-full" icon={<WhatsappLogoIcon weight="regular" className="size-5" />}>
+          {submitLabel ?? (e.submitLabel || "Enquire on WhatsApp")}
         </Button>
       </div>
     </form>

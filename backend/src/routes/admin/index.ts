@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { requireAuth, requirePermission } from "../../lib/auth.js";
 import { pagination } from "../../lib/http.js";
+import { cleanPricePeriods } from "../../lib/price-periods.js";
 import { Amenity, Destination, Experience, Occasion, Villa, VillaCategory } from "../../models/catalog.js";
 import { FaqGroup, FaqItem, LandingPage, Policy, Redirect, Review, TeamMember } from "../../models/content.js";
 import { Activity } from "../../models/users.js";
@@ -33,7 +34,10 @@ adminRouter.use(
       { path: "owner", select: "name email" },
     ],
     listExclude: "-description -rooms -houseRules -seo",
-    prepare: slugFrom("name"),
+    prepare: (body, existing) => {
+      if ("pricePeriods" in body) body.pricePeriods = cleanPricePeriods(body.pricePeriods);
+      return slugFrom("name")(body, existing);
+    },
     duplicate: () => ({ status: "draft", rating: { score: 0, count: 0 } }),
   }),
 );

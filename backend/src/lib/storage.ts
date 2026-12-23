@@ -82,6 +82,25 @@ export async function saveOwnerFile(tmpPath: string, opts: { originalName: strin
   return { src: `/uploads/${[...dir.split(path.sep), filename].join("/")}`, name: opts.originalName, kind: isVideo ? "video" : viewable ? "image" : "file", size };
 }
 
+/**
+ * Moves an uploaded villa video from multer's temp folder to UPLOADS_DIR/<folder>/<yyyy>/<mm>/.
+ * MP4 and MOV share the same container, so both are saved as .mp4: browsers refuse files served as video/quicktime.
+ */
+export async function saveVideo(tmpPath: string, opts: { folder: string; originalName: string }) {
+  const now = new Date();
+  const dir = path.join(slugify(opts.folder) || "general", String(now.getUTCFullYear()), String(now.getUTCMonth() + 1).padStart(2, "0"));
+  const base = slugify(path.parse(opts.originalName).name).slice(0, 50) || "video";
+  const filename = `${base}-${randomBytes(4).toString("hex")}.mp4`;
+  const dest = path.join(env.uploadsDir, dir, filename);
+  await fs.mkdir(path.dirname(dest), { recursive: true });
+  await fs.rename(tmpPath, dest).catch(async () => {
+    await fs.copyFile(tmpPath, dest);
+    await fs.rm(tmpPath, { force: true });
+  });
+  const { size } = await fs.stat(dest);
+  return { src: `/uploads/${[...dir.split(path.sep), filename].join("/")}`, filename: opts.originalName, size, mime: "video/mp4" };
+}
+
 /** Deletes an uploaded file. Seed photos (served from seed-assets) are never touched. */
 export async function deleteUpload(src: string) {
   if (!src.startsWith("/uploads/")) return;

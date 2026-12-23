@@ -1,7 +1,7 @@
 import { Schema, model } from "mongoose";
 
 /**
- * One document per villa per blocked night, for the team's internal availability calendar.
+ * One document per villa per blocked night, for the availability calendar.
  * The unique index stops two blocks from covering the same night.
  */
 const VillaNightSchema = new Schema({

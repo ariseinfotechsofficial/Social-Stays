@@ -8,6 +8,7 @@ import { useEffect, useId, useState } from "react";
 import { Logo } from "@/components/brand/Logo";
 import { useSite } from "@/components/layout/SiteProvider";
 import { Button } from "@/components/ui/Button";
+import { NAME_ERROR, PHONE_ERROR, normalisePhone } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 import { openWhatsAppEnquiry } from "@/lib/whatsapp";
 
@@ -39,12 +40,6 @@ const writeFlag = (store: () => Storage, key: string) => {
     /* storage blocked: the in-memory flag still covers this page load */
   }
 };
-
-/** 10-digit Indian mobile, accepting +91 / 91 / 0 in front and any spaces or dashes. */
-function normalisePhone(raw: string) {
-  const digits = raw.replace(/\D/g, "").replace(/^(?:91|0)(?=\d{10}$)/, "");
-  return /^[6-9]\d{9}$/.test(digits) ? digits : null;
-}
 
 /**
  * Welcome pop-up: name + mobile → saved to the admin's Enquiries (form "welcome_popup") → WhatsApp opens.
@@ -78,8 +73,8 @@ export function WelcomePopup() {
     const cleanName = name.trim();
     const mobile = normalisePhone(phone);
     const next = {
-      name: cleanName.length < 2 ? "Please enter your name." : undefined,
-      phone: mobile ? undefined : "Enter a 10-digit mobile number.",
+      name: cleanName.length < 2 ? NAME_ERROR : undefined,
+      phone: mobile ? undefined : PHONE_ERROR,
     };
     setErrors(next);
     if (next.name || next.phone || !mobile) return;

@@ -27,7 +27,7 @@ const REASONS = [
   { value: "other", label: "Other" },
 ];
 
-/** The team's internal calendar: which nights each villa is blocked. The website doesn't show it. */
+/** Which nights each villa is blocked. The website shows them as unavailable, without the reason. */
 export function AvailabilityCalendar({ endpoint, blocksEndpoint }: { endpoint: string; blocksEndpoint: string }) {
   const qc = useQueryClient();
   const confirm = useConfirm();
@@ -58,7 +58,7 @@ export function AvailabilityCalendar({ endpoint, blocksEndpoint }: { endpoint: s
 
   const liftBlock = async (e: Entry) => {
     if (!e.block) return;
-    const ok = await confirm({ title: "Lift this block?", body: `${REASONS.find((r) => r.value === e.block!.reason)?.label}${e.block.note ? `: ${e.block.note}` : ""}. The nights show as free again.`, confirmLabel: "Lift block" });
+    const ok = await confirm({ title: "Lift this block?", body: `${REASONS.find((r) => r.value === e.block!.reason)?.label}${e.block.note ? `: ${e.block.note}` : ""}. The website shows these nights as available again.`, confirmLabel: "Lift block" });
     if (!ok) return;
     try {
       await api(`${blocksEndpoint}/${e.block.id}`, { method: "DELETE" });
@@ -162,7 +162,7 @@ export function AvailabilityCalendar({ endpoint, blocksEndpoint }: { endpoint: s
         open={Boolean(block)}
         onOpenChange={(o) => !o && setBlock(null)}
         title="Block dates"
-        description="For your team's reference, e.g. a stay confirmed on WhatsApp or maintenance. The website doesn't show blocked dates."
+        description="The website shows the villa as unavailable on these nights. The reason and note are only for your team."
         footer={
           <Button loading={busy} onClick={saveBlock}>
             Block dates

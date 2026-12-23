@@ -1,17 +1,26 @@
 "use client";
 
-import { ArrowLeftIcon, ArrowRightIcon, XIcon } from "@phosphor-icons/react/dist/ssr";
+import { ArrowLeftIcon, ArrowRightIcon, PlayIcon, XIcon } from "@phosphor-icons/react/dist/ssr";
 import useEmblaCarousel from "embla-carousel-react";
 import { AnimatePresence, m } from "motion/react";
 import Image from "next/image";
 import { Dialog } from "radix-ui";
 import { useCallback, useEffect, useState } from "react";
-import type { Photo } from "@/data/types";
+import type { GalleryItem } from "@/components/villa/Gallery";
 import { cn } from "@/lib/utils";
 
-/** Full-screen photo viewer: swipe or arrow keys, thumbnails on larger screens. Loaded on first open. */
-export function Lightbox({ photos, start, open, onOpenChange, title }: { photos: Photo[]; start: number; open: boolean; onOpenChange: (o: boolean) => void; title: string }) {
-  const [ref, api] = useEmblaCarousel({ loop: true, startIndex: start, duration: 28 });
+/** Dragging on a player moves its timeline, not the carousel */
+const notOnVideo = (_api: unknown, e: MouseEvent | TouchEvent) => !(e.target instanceof HTMLVideoElement);
+
+/** A video's still, or its first frame when it has none */
+function Still({ item, sizes, className }: { item: Extract<GalleryItem, { kind: "video" }>; sizes: string; className: string }) {
+  if (item.poster) return <Image src={item.poster.src} alt="" fill sizes={sizes} className={className} />;
+  return <video src={`${item.src}#t=0.1`} muted playsInline preload="metadata" className={cn("absolute inset-0 size-full", className)} />;
+}
+
+/** Full-screen viewer for photos and videos: swipe or arrow keys, thumbnails on larger screens. Loaded on first open. */
+export function Lightbox({ items, start, open, onOpenChange, title }: { items: GalleryItem[]; start: number; open: boolean; onOpenChange: (o: boolean) => void; title: string }) {
+  const [ref, api] = useEmblaCarousel({ loop: true, startIndex: start, duration: 28, watchDrag: notOnVideo });
   const [index, setIndex] = useState(start);
 
   useEffect(() => {
@@ -52,46 +61,60 @@ export function Lightbox({ photos, start, open, onOpenChange, title }: { photos:
                 transition={{ duration: 0.35 }}
                 data-lenis-prevent
               >
-                <Dialog.Title className="sr-only">{title} photos</Dialog.Title>
+                <Dialog.Title className="sr-only">{title} photos and videos</Dialog.Title>
                 <div className="container-page flex h-16 shrink-0 items-center justify-between">
                   <p className="text-[0.9375rem] tabular-nums text-white/80" aria-live="polite">
-                    {index + 1} / {photos.length}
+                    {index + 1} / {items.length}
                   </p>
-                  <Dialog.Close className="grid size-11 place-items-center rounded-full border border-white/25 hover:bg-white hover:text-ink" aria-label="Close photos">
+                  <Dialog.Close className="grid size-11 place-items-center rounded-full border border-white/25 hover:bg-white hover:text-ink" aria-label="Close">
                     <XIcon className="size-5" />
                   </Dialog.Close>
                 </div>
                 <div ref={ref} className="min-h-0 flex-1 overflow-hidden">
                   <div className="flex h-full touch-pan-y">
-                    {photos.map((p, i) => (
+                    {items.map((p, i) => (
                       <figure key={i} className="relative flex h-full min-w-0 shrink-0 basis-full flex-col items-center justify-center px-4 md:px-20">
                         <div className="relative h-full max-h-[78svh] w-full">
-                          <Image src={p.src} alt={p.alt} fill sizes="100vw" className="object-contain" preload={i === start} />
+                          {p.kind === "photo" ? (
+                            <Image src={p.src} alt={p.alt} fill sizes="100vw" className="object-contain" preload={i === start} />
+                          ) : i === index ? (
+                            // Only the slide on screen has a player, so moving on stops the video
+                            <video src={p.src} poster={p.poster?.src} controls autoPlay playsInline aria-label={p.title || `Video of ${title}`} className="absolute inset-0 size-full object-contain" />
+                          ) : (
+                            <Still item={p} sizes="100vw" className="object-contain" />
+                          )}
                         </div>
-                        <figcaption className="mt-4 text-center text-[0.9375rem] text-white/75">{p.alt}</figcaption>
+                        <figcaption className="mt-4 text-center text-[0.9375rem] text-white/75">{p.kind === "photo" ? p.alt : p.title}</figcaption>
                       </figure>
                     ))}
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center justify-center gap-3 py-5">
-                  <button type="button" onClick={prev} aria-label="Previous photo" className="grid size-12 place-items-center rounded-full border border-white/25 hover:bg-white hover:text-ink">
+                  <button type="button" onClick={prev} aria-label="Previous" className="grid size-12 place-items-center rounded-full border border-white/25 hover:bg-white hover:text-ink">
                     <ArrowLeftIcon className="size-4" />
                   </button>
                   <div className="no-scrollbar hidden max-w-[60vw] gap-2 overflow-x-auto px-2 md:flex">
-                    {photos.map((p, i) => (
+                    {items.map((p, i) => (
                       <button
                         key={i}
                         type="button"
                         onClick={() => api?.scrollTo(i)}
-                        aria-label={`Photo ${i + 1}`}
+                        aria-label={`${p.kind === "video" ? "Video" : "Photo"} ${i + 1}`}
                         aria-current={i === index}
                         className={cn("relative h-12 w-[4.5rem] shrink-0 overflow-hidden rounded-[2px] transition-opacity", i === index ? "opacity-100 ring-1 ring-white" : "opacity-45 hover:opacity-80")}
                       >
-                        <Image src={p.src} alt="" fill sizes="72px" className="object-cover" />
+                        {p.kind === "photo" ? (
+                          <Image src={p.src} alt="" fill sizes="72px" className="object-cover" />
+                        ) : (
+                          <>
+                            <Still item={p} sizes="72px" className="object-cover" />
+                            <PlayIcon aria-hidden weight="fill" className="absolute inset-0 m-auto size-4 text-white drop-shadow" />
+                          </>
+                        )}
                       </button>
                     ))}
                   </div>
-                  <button type="button" onClick={next} aria-label="Next photo" className="grid size-12 place-items-center rounded-full border border-white/25 hover:bg-white hover:text-ink">
+                  <button type="button" onClick={next} aria-label="Next" className="grid size-12 place-items-center rounded-full border border-white/25 hover:bg-white hover:text-ink">
                     <ArrowRightIcon className="size-4" />
                   </button>
                 </div>

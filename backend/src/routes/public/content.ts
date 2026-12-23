@@ -6,6 +6,7 @@ import { FaqGroup, FaqItem, LandingPage, Page, Policy, Redirect, Review, TeamMem
 import { getSettings } from "../../models/settings.js";
 import type { FormDef } from "../../lib/forms.js";
 import { getOwnerForm } from "../../lib/owner-form.js";
+import { dayKey, todayIST } from "../../services/dates.js";
 
 type Id = Types.ObjectId | string | null | undefined;
 type Img = { src: string; width?: number | null; height?: number | null; alt?: string | null; blur?: string | null } | null | undefined;
@@ -81,6 +82,7 @@ export async function buildContentBundle() {
   }
 
   const publicSettings = settings;
+  const today = dayKey(todayIST());
 
   return {
     generatedAt: new Date().toISOString(),
@@ -134,6 +136,8 @@ export async function buildContentBundle() {
         // Prices leave the server only for villas the team has switched on
         priceFrom: v.showPrice ? v.priceFrom : undefined,
         weekendPrice: (v.showPrice && v.weekendPrice) || undefined,
+        // Increases for certain nights; past ones are left out
+        pricePeriods: v.showPrice ? (v.pricePeriods ?? []).filter((p) => p.to >= today).map((p) => ({ from: p.from, to: p.to, type: p.type, value: p.value })) : [],
         minNights: v.minNights,
         guests: { base: v.guests?.base ?? 1, max: v.guests?.max ?? 1 },
         bedrooms: v.bedrooms,
@@ -149,6 +153,7 @@ export async function buildContentBundle() {
         checkOut: v.checkOut,
         securityDeposit: v.securityDeposit,
         photos: v.photos.map(image).filter(Boolean),
+        videos: (v.videos ?? []).map((x) => ({ src: x.src, title: x.title, poster: image(x.poster) })),
         location: v.location,
         host: v.host,
         rating: v.rating?.count ? { score: v.rating.score, count: v.rating.count } : undefined,

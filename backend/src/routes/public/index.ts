@@ -8,8 +8,10 @@ import { HttpError, parse } from "../../lib/http.js";
 import { validateSubmission } from "../../lib/forms.js";
 import { getOwnerForm } from "../../lib/owner-form.js";
 import { saveOwnerFile } from "../../lib/storage.js";
+import { VillaNight } from "../../models/calendar.js";
 import { Villa } from "../../models/catalog.js";
 import { Enquiry, OwnerLead } from "../../models/leads.js";
+import { addDays, dayKey, todayIST } from "../../services/dates.js";
 import { buildContentBundle } from "./content.js";
 
 export const publicRouter = Router();
@@ -38,6 +40,31 @@ publicRouter.get("/content", async (_req, res) => {
   res.json(await buildContentBundle());
 });
 
+/**
+ * Blocked nights per villa slug, from today for about a year. Browsers ask for this directly, so it is
+ * never as old as a cached page. Only dates leave the server, not the reason or note.
+ */
+publicRouter.get("/availability", async (_req, res) => {
+  const villas = await Villa.find({ status: { $in: ["live", "coming-soon"] } }).select("slug").lean();
+  const today = todayIST();
+  const nights = await VillaNight.find({ villa: { $in: villas.map((v) => v._id) }, date: { $gte: today, $lt: addDays(today, 400) } })
+    .sort("date")
+    .select("villa date")
+    .lean();
+  const slugs = new Map(villas.map((v) => [String(v._id), v.slug]));
+  const unavailable: Record<string, string[]> = {};
+  for (const n of nights) (unavailable[slugs.get(String(n.villa))!] ??= []).push(dayKey(n.date));
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ unavailable });
+});
+
+/** A name and a phone number are compulsory, so every lead can be called back. */
+const Phone = z
+  .string({ error: "Enter your mobile number" })
+  .trim()
+  .max(30)
+  .refine((v) => /^\d{10,15}$/.test(v.replace(/\D/g, "")), "Enter a valid mobile number");
+
 /** The enquiry form saves here in the background before WhatsApp opens. */
 publicRouter.post("/enquiries", formLimiter, async (req, res) => {
   const body = parse(
@@ -48,8 +75,8 @@ publicRouter.post("/enquiries", formLimiter, async (req, res) => {
       checkOut: z.iso.date().optional(),
       guests: z.coerce.number().int().min(0).max(500).optional(),
       occasion: str(120),
-      name: str(120),
-      phone: str(30),
+      name: z.string({ error: "Enter your name" }).trim().min(2, "Enter your name").max(120),
+      phone: Phone,
       note: str(2000),
       placement: str(120),
       page: str(500),

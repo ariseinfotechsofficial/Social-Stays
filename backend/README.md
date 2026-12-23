@@ -1,6 +1,6 @@
 # Social Stays API
 
-Express 5 + TypeScript + Mongoose (MongoDB Atlas). Serves the website's content, stores enquiries and owner leads, and powers the admin panel (served by the website at `/admin`), including the internal availability calendar and owner listing requests. There is no online booking or payment: guests enquire on WhatsApp.
+Express 5 + TypeScript + Mongoose (MongoDB Atlas). Serves the website's content, stores enquiries and owner leads, and powers the admin panel (served by the website at `/admin`), including the availability calendar and owner listing requests. There is no online booking or payment: guests enquire on WhatsApp.
 
 ## Run it
 
@@ -51,6 +51,9 @@ src/
 ### Things worth knowing
 
 - **No overlapping blocks.** Every blocked night is a `VillaNight` document with a unique `{villa, date}` index. Claims are all-or-nothing.
+- **Availability is public, live and dates only.** `/api/public/availability` lists blocked nights per villa. Browsers ask for it directly, so it is never as old as a cached page.
+- **Special prices** (`villa.pricePeriods`) add a % or ₹ increase to the nights in a period. The website works out stay totals in `frontend/src/lib/pricing.ts`; Friday and Saturday nights use the weekend price.
+- **Villa videos** are MP4/MOV up to 100 MB (`/api/admin/media/videos`), saved as `.mp4` with a cover frame taken in the admin's browser.
 - **Dates are calendar days.** Stored as UTC midnight; "today" is today in India (`services/dates.ts`).
 - **One content cache.** The website caches `/api/public/content` under one tag. Any admin save calls `{SITE_URL}/api/revalidate` (batched), so pages refresh within seconds.
 - **Roles.** `superadmin`, `editor`, `sales`, `owner`; permissions are listed in `src/lib/auth.ts` and mirrored in `frontend/src/admin/lib/session.tsx`.

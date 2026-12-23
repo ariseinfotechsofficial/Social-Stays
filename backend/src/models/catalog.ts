@@ -124,6 +124,30 @@ export const Experience = model("Experience", ExperienceSchema);
 
 const RoomSchema = new Schema({ name: { type: String, required: true }, beds: { type: String, default: "" }, note: { type: String, default: "" } }, { _id: false });
 
+/** An uploaded video; the poster is a still frame shown until it plays */
+const VideoSchema = new Schema(
+  {
+    src: { type: String, required: true },
+    title: { type: String, default: "" },
+    poster: { type: ImageSchema, default: null },
+    media: { type: Schema.Types.ObjectId, ref: "Media" },
+  },
+  { _id: false },
+);
+
+/** A price increase for certain nights, e.g. +20% from 24 Dec to 2 Jan. Dates are "yyyy-MM-dd", both included. */
+const PricePeriodSchema = new Schema(
+  {
+    /** For the team only; the website doesn't show it */
+    label: { type: String, default: "" },
+    from: { type: String, required: true },
+    to: { type: String, required: true },
+    type: { type: String, enum: ["percent", "amount"], default: "percent" },
+    value: { type: Number, required: true, min: 0 },
+  },
+  { _id: false },
+);
+
 export const VILLA_STATUS = ["live", "coming-soon", "draft", "archived"] as const;
 
 const VillaSchema = new Schema(
@@ -140,7 +164,9 @@ const VillaSchema = new Schema(
 
     /** Weekday price per night for the whole villa (base guests) */
     priceFrom: { type: Number, required: true, min: 0 },
+    /** Friday and Saturday nights; 0 = same as weekdays */
     weekendPrice: { type: Number, default: 0 },
+    pricePeriods: { type: [PricePeriodSchema], default: [] },
     /** Off = no price anywhere on the website for this villa (cards, villa page, "from ₹…" lines) */
     showPrice: { type: Boolean, default: false },
     guests: { base: { type: Number, default: 2 }, max: { type: Number, default: 2 } },
@@ -159,6 +185,7 @@ const VillaSchema = new Schema(
     checkOut: { type: String, default: "11:00 am" },
     securityDeposit: { type: Number, default: 0 },
     photos: { type: [ImageSchema], default: [] },
+    videos: { type: [VideoSchema], default: [] },
     /** Approximate — never the exact gate */
     location: {
       area: { type: String, default: "" },

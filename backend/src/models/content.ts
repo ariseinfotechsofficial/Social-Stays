@@ -164,6 +164,8 @@ const MediaSchema = new Schema(
     filename: { type: String, required: true },
     /** Public path, e.g. /uploads/villas/2026/10/ab12cd-pool.webp */
     src: { type: String, required: true, unique: true },
+    /** Missing on photos added before videos were supported */
+    kind: { type: String, enum: ["image", "video"], default: "image" },
     folder: { type: String, default: "general", index: true },
     width: Number,
     height: Number,

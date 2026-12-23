@@ -38,6 +38,8 @@ export default async function VillasPage() {
           emptyTitle: h.text("emptyTitle", "No villa matches all of that yet."),
           emptyBody: h.text("emptyBody"),
           emptyReset: h.text("emptyReset", "Show all villas"),
+          searchLabel: h.text("searchLabel", "Search"),
+          unavailableLabel: h.text("unavailableLabel", "Unavailable for these dates"),
         }}
       >
         {cards}

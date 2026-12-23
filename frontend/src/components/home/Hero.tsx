@@ -1,6 +1,6 @@
 import Image, { getImageProps } from "next/image";
 import Link from "next/link";
-import { EnquiryForm } from "@/components/enquiry/EnquiryForm";
+import { StaySearchForm } from "@/components/enquiry/StaySearchForm";
 import type { Photo } from "@/data/types";
 import type { SectionData } from "@/lib/content";
 
@@ -87,14 +87,14 @@ export function Hero({ data }: { data: SectionData }) {
         )}
       </div>
 
-      {/* Enquiry: a compact 2×2 card overlapping the photo on phones and tablets,
+      {/* Villa search: a compact 2×2 card overlapping the photo on phones and tablets,
           the one-line bar across the bottom of the photo on large screens */}
       <div className="container-page relative z-10 -mt-14 lg:absolute lg:inset-x-0 lg:bottom-0 lg:mt-0 lg:translate-y-1/2">
         <div className="hero-rise rounded-[14px] shadow-[0_24px_60px_-24px_rgb(29_25_19/0.55)] [animation-delay:800ms] lg:hidden">
-          <EnquiryForm layout="compact" placement="home_hero_mobile" submitLabel={submitLabel} />
+          <StaySearchForm layout="compact" placement="home_hero_mobile" submitLabel={submitLabel} />
         </div>
         <div className="hero-rise hidden rounded-full shadow-[0_30px_70px_-30px_rgb(29_25_19/0.55)] [animation-delay:800ms] lg:block">
-          <EnquiryForm layout="bar" placement="home_hero" submitLabel={submitLabel} />
+          <StaySearchForm layout="bar" placement="home_hero" submitLabel={submitLabel} />
         </div>
         {mobileNote && <p className="mt-3 text-center text-[0.8125rem] text-ink-soft lg:hidden">{mobileNote}</p>}
       </div>

@@ -3,9 +3,11 @@ import Link from "next/link";
 import { ViewTransition } from "react";
 import { EnquireTrigger } from "@/components/enquiry/EnquiryDialog";
 import { buttonClasses } from "@/components/ui/Button";
+import { CardPrice, UnavailableMark } from "@/components/villa/StayPrice";
 import type { Villa } from "@/data/types";
 import { destinationName, fill, getContent, labels, type SectionData } from "@/lib/content";
-import { cn, formatINR } from "@/lib/utils";
+import { enquiryVilla } from "@/lib/enquiry-villa";
+import { cn } from "@/lib/utils";
 
 /** Short pills for the listing grid, most distinctive first. Labels come from the admin (villa card text and amenity names). */
 export function villaPills(v: Villa, max = 4, t?: SectionData, amenityLabel: (key: string) => string | undefined = () => undefined) {
@@ -40,6 +42,7 @@ export async function VillaCard({ villa, sizes = "(min-width: 1024px) 30vw, (min
   const c = await getContent();
   const cover = villa.photos[0];
   const soon = villa.status === "coming-soon";
+  const rates = { priceFrom: villa.priceFrom, weekendPrice: villa.weekendPrice, pricePeriods: villa.pricePeriods };
   const destination = destinationName(c, villa.destination);
   const t = labels(c, "villa");
   const badge = soon ? (villa.openingNote ?? t.text("comingSoonBadge", "Coming soon")) : villa.badge;
@@ -74,6 +77,7 @@ export async function VillaCard({ villa, sizes = "(min-width: 1024px) 30vw, (min
         ) : (
           img
         )}
+        <UnavailableMark slug={villa.slug} />
         {badge && (
           <span className="absolute top-4 left-4 rounded-full bg-white/95 px-3.5 py-1.5 text-[0.75rem] font-semibold tracking-[0.12em] text-gold-deep uppercase">
             {badge}
@@ -92,11 +96,7 @@ export async function VillaCard({ villa, sizes = "(min-width: 1024px) 30vw, (min
               </h3>
             </div>
             {villa.priceFrom !== undefined && (
-              <p className="shrink-0 text-right">
-                <span className="block text-[0.8125rem] text-ink-soft">{fromLabel}</span>
-                <span className="type-price text-[1.375rem] leading-tight">{formatINR(villa.priceFrom)}</span>
-                <span className="block text-[0.8125rem] text-ink-soft">{perNight}</span>
-              </p>
+              <CardPrice rates={rates} fromLabel={fromLabel} perNight={perNight} />
             )}
           </div>
           <p className="mt-2 text-[0.9375rem] text-ink-soft">
@@ -118,7 +118,7 @@ export async function VillaCard({ villa, sizes = "(min-width: 1024px) 30vw, (min
             {!soon && (
               <EnquireTrigger
                 className={buttonClasses("primary", "sm", "w-full")}
-                prefill={{ title: datesLabel, villa: { name: villa.name, slug: villa.slug, destination, maxGuests: villa.guests.max, whatsappNumber: villa.whatsappNumber } }}
+                prefill={{ title: datesLabel, villa: enquiryVilla(villa, destination) }}
               >
                 {datesLabel}
               </EnquireTrigger>
@@ -137,11 +137,7 @@ export async function VillaCard({ villa, sizes = "(min-width: 1024px) 30vw, (min
               </h3>
             </div>
             {villa.priceFrom !== undefined && (
-              <p className="shrink-0 pt-1 text-right">
-                <span className="block text-[0.8125rem] text-ink-soft">{fromLabel}</span>
-                <span className="type-price text-[1.375rem] leading-none">{formatINR(villa.priceFrom)}</span>
-                <span className="block text-[0.8125rem] text-ink-soft">{perNight}</span>
-              </p>
+              <CardPrice rates={rates} fromLabel={fromLabel} perNight={perNight} className="pt-1" />
             )}
           </div>
           <p className="mt-1.5 text-[0.9375rem] text-ink-soft">

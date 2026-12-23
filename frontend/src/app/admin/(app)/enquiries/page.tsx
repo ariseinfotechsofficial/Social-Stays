@@ -9,6 +9,11 @@ const stay = (l: Lead) => (l.checkIn ? `${stayDay(l.checkIn as string, "d MMM")}
 const FORMS: Record<string, string> = {
   welcome_popup: "Welcome pop-up",
   enquiry_dialog: "Enquiry pop-up",
+  villa_sidebar: "Villa page",
+  contact_page: "Contact page",
+  // Until Dec 2026 the home page search was an enquiry form
+  home_hero: "Home page",
+  home_hero_mobile: "Home page (phone)",
 };
 const formName = (l: Lead) => FORMS[String(l.placement ?? "")] ?? String(l.placement ?? "");
 
@@ -41,13 +46,13 @@ const config: LeadsConfig = {
     { label: "Form", render: (l) => <span className="whitespace-nowrap text-ink-soft">{formName(l) || "—"}</span> },
   ],
   details: (l) => [
+    ["Name", String(l.name ?? "")],
+    ["Phone", String(l.phone ?? "")],
     ["Villa", String(l.villaName ?? "")],
     ["Destination", String(l.destination ?? "")],
     ["Dates", stay(l)],
     ["Guests", String(l.guests ?? "")],
     ["Occasion", String(l.occasion ?? "")],
-    ["Name", String(l.name ?? "")],
-    ["Phone", String(l.phone ?? "")],
     ["Message", String(l.note ?? "")],
     ["Source", l.attribution?.label || l.attribution?.source || "Direct"],
     ["Campaign", l.attribution?.campaign ?? ""],

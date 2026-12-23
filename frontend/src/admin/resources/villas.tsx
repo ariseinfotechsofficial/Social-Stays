@@ -1,6 +1,6 @@
 import type { FieldDef } from "@admin/components/fields/types";
 import { Badge } from "@admin/components/ui/feedback";
-import { formatINR } from "@admin/lib/utils";
+import { formatINR, stayDay } from "@admin/lib/utils";
 import { TitleCell, idsFor, seoSection } from "./common";
 import type { ResourceConfig } from "./types";
 
@@ -14,6 +14,18 @@ const VILLA_STATUS = [
 const statusTone = { live: "success", "coming-soon": "info", draft: "neutral", archived: "neutral" } as const;
 
 const f = (defs: FieldDef[]) => defs;
+
+/** "New Year · 24 Dec – 2 Jan 2027 · +20%" */
+function periodTitle(p: Record<string, unknown>) {
+  const { from, to, value } = p as { from?: string; to?: string; value?: number };
+  return [
+    p.label,
+    from && to && `${stayDay(from, "d MMM")} – ${stayDay(to, "d MMM yyyy")}`,
+    value && (p.type === "amount" ? `+${formatINR(value)}` : `+${value}%`),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 export const villas: ResourceConfig = {
   key: "villas",
@@ -60,6 +72,8 @@ export const villas: ResourceConfig = {
     checkOut: "11:00 am",
     securityDeposit: 0,
     photos: [],
+    videos: [],
+    pricePeriods: [],
     highlights: [],
     amenities: [],
     rooms: [],
@@ -105,8 +119,11 @@ export const villas: ResourceConfig = {
     },
     {
       key: "photos",
-      label: "Photos",
-      sections: [{ title: "Gallery", description: "Drag to reorder. The first photo is the cover on cards and the top of the page.", fields: f([{ name: "photos", label: "Photos", type: "images", folder: "villas" }]) }],
+      label: "Photos & videos",
+      sections: [
+        { title: "Photos", description: "Drag to reorder. The first photo is the cover on cards and the top of the page.", fields: f([{ name: "photos", label: "Photos", type: "images", folder: "villas" }]) },
+        { title: "Videos", description: "Shown in the villa page's gallery with a play button. The first one sits right below the cover photo.", fields: f([{ name: "videos", label: "Videos", type: "videos", folder: "villas" }]) },
+      ],
     },
     {
       key: "rooms",
@@ -153,11 +170,41 @@ export const villas: ResourceConfig = {
           fields: f([
             { name: "showPrice", label: "Show price on website", type: "boolean", width: "full", help: "Off: no price on this villa's card, page or the 'From ₹…' lines." },
             { name: "priceFrom", label: "Weekday price", type: "money", width: "third" },
-            { name: "weekendPrice", label: "Weekend price", type: "money", width: "third", help: "Optional" },
+            { name: "weekendPrice", label: "Weekend price", type: "money", width: "third", help: "Optional. Friday and Saturday nights." },
             { name: "minNights", label: "Minimum nights", type: "number", min: 1, width: "third" },
             { name: "securityDeposit", label: "Security deposit", type: "money", width: "third" },
             { name: "checkIn", label: "Check-in time", type: "text", width: "third" },
             { name: "checkOut", label: "Check-out time", type: "text", width: "third" },
+          ]),
+        },
+        {
+          title: "Special prices",
+          description:
+            "Increase the price for certain dates, e.g. New Year. Guests see it for any nights they pick in the period, and it goes back to the normal price by itself afterwards. Only visible when 'Show price on website' is on.",
+          fields: f([
+            {
+              name: "pricePeriods",
+              label: "Price periods",
+              type: "list",
+              itemLabel: "Price period",
+              titleOf: periodTitle,
+              fields: [
+                { name: "label", label: "Name", type: "text", width: "two-thirds", help: "For your team only, e.g. New Year" },
+                { name: "from", label: "First night", type: "date", width: "half", required: true },
+                { name: "to", label: "Last night", type: "date", width: "half", required: true, help: "This night is included" },
+                {
+                  name: "type",
+                  label: "Increase by",
+                  type: "select",
+                  width: "half",
+                  options: [
+                    { value: "percent", label: "Percentage (%)" },
+                    { value: "amount", label: "Amount (₹ per night)" },
+                  ],
+                },
+                { name: "value", label: "How much", type: "number", min: 1, width: "half", required: true, help: "Added to both the weekday and the weekend price. E.g. 20 for +20%, or 3000 for +₹3,000." },
+              ],
+            },
           ]),
         },
         {

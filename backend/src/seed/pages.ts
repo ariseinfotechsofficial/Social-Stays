@@ -114,6 +114,8 @@ export function defaultPages(img: Img): Record<string, SeedPage> {
             emptyTitle: "No villa matches all of that yet.",
             emptyBody: "Try fewer filters, or tell us what you need on WhatsApp. New villas join the collection every month.",
             emptyReset: "Show all villas",
+            searchLabel: "Search",
+            unavailableLabel: "Unavailable for these dates",
           },
         },
       },

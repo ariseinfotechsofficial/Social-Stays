@@ -6,6 +6,12 @@
 /** A photo with its intrinsic size; `src` is an absolute URL once it reaches components */
 export type Photo = { src: string; width: number; height: number; alt: string; blur?: string };
 
+/** An uploaded villa video; the poster is a still frame, missing if none could be taken */
+export type Video = { src: string; title: string; poster: Photo | null };
+
+/** A price increase for the nights from–to ("yyyy-MM-dd", both included) */
+export type PricePeriod = { from: string; to: string; type: "percent" | "amount"; value: number };
+
 export type Seo = { title: string; description: string; keywords: string[]; ogImage: Photo | null; noindex: boolean };
 
 export type Faq = { q: string; a: string };
@@ -51,7 +57,10 @@ export type Villa = {
   description: string[];
   /** Weekday price per night, whole villa. Missing when the team hides this villa's price. */
   priceFrom?: number;
+  /** Friday and Saturday nights */
   weekendPrice?: number;
+  /** Missing until the backend is redeployed */
+  pricePeriods?: PricePeriod[];
   minNights: number;
   guests: { base: number; max: number };
   bedrooms: number;
@@ -67,6 +76,8 @@ export type Villa = {
   checkOut: string;
   securityDeposit: number;
   photos: Photo[];
+  /** Missing until the backend is redeployed */
+  videos?: Video[];
   /** Approximate — never the exact gate */
   location: { area: string; lat: number; lng: number; fromIndore: string };
   host: { name: string; note: string };

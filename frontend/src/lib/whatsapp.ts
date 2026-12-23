@@ -11,7 +11,7 @@ export type Enquiry = {
   guests?: number;
   occasion?: string;
   name?: string;
-  /** Saved for the admin inbox; WhatsApp already shows the team the sender's number */
+  /** Compulsory on every form. Saved for the admin inbox; WhatsApp already shows the team the sender's number */
   phone?: string;
   note?: string;
   /** First line of the message, instead of the availability request */

@@ -15,10 +15,10 @@ import { cn } from "@admin/lib/utils";
 
 type Page = { items: MediaItem[]; total: number; page: number; limit: number; folders: string[] };
 
-export function useMediaLibrary(q: string, folder: string) {
+export function useMediaLibrary(q: string, folder: string, kind: "image" | "video" = "image") {
   return useInfiniteQuery({
-    queryKey: ["media", q, folder],
-    queryFn: ({ pageParam }) => api<Page>("/admin/media", { query: { q, folder, page: pageParam, limit: 48 } }),
+    queryKey: ["media", kind, q, folder],
+    queryFn: ({ pageParam }) => api<Page>("/admin/media", { query: { q, folder, kind, page: pageParam, limit: 48 } }),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page * last.limit < last.total ? last.page + 1 : undefined),
   });
@@ -97,8 +97,12 @@ export function MediaGrid({ items, selected, onToggle }: { items: MediaItem[]; s
               className={cn("group relative block aspect-square w-full overflow-hidden rounded-[8px] bg-sand-deep ring-offset-2 transition", on ? "ring-2 ring-gold" : "hover:opacity-90")}
               title={m.alt || m.filename}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={mediaUrl(m.src)} alt={m.alt} loading="lazy" className="size-full object-cover" />
+              {m.kind === "video" ? (
+                <video src={`${mediaUrl(m.src)}#t=1`} muted preload="metadata" className="pointer-events-none size-full object-cover" />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={mediaUrl(m.src)} alt={m.alt} loading="lazy" className="size-full object-cover" />
+              )}
               {on && <CheckCircleIcon weight="fill" className="absolute top-1.5 right-1.5 size-6 rounded-full bg-white text-gold" />}
             </button>
           </li>

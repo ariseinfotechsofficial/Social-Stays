@@ -4,7 +4,7 @@ import { getAttribution } from "@/lib/attribution";
  * Conversion events from the brief. They are pushed to the GTM dataLayer, where GA4,
  * Meta Pixel and the Conversions API tags pick them up (configure triggers in GTM).
  */
-export type TrackEvent = "whatsapp_click" | "call_click" | "form_submit" | "villa_view" | "owner_lead";
+export type TrackEvent = "whatsapp_click" | "call_click" | "form_submit" | "villa_view" | "villa_search" | "owner_lead";
 
 type Params = Record<string, string | number | boolean | undefined>;
 

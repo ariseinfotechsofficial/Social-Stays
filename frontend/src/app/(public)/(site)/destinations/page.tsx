@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { destinationsByDrive, fill, getContent, getPage, labels, startingPrice, villasIn } from "@/lib/content";
+import { LowestPrice } from "@/components/villa/StayPrice";
+import { destinationsByDrive, fill, getContent, getPage, labels, pricedRates, villasIn } from "@/lib/content";
 import { buildMetadata } from "@/lib/seo";
-import { formatDriveTime, formatINR } from "@/lib/utils";
+import { formatDriveTime } from "@/lib/utils";
 
 export async function generateMetadata(): Promise<Metadata> {
   const c = await getContent();
@@ -24,8 +25,9 @@ export default async function DestinationsPage() {
         <ul className="space-y-12 lg:space-y-16">
           {destinationsByDrive(c).map((d, i) => {
             const p = d.hero ?? d.card;
-            const count = villasIn(c, d.slug).filter((v) => v.status === "live").length;
-            const from = startingPrice(c, d.slug);
+            const stays = villasIn(c, d.slug).filter((v) => v.status === "live");
+            const count = stays.length;
+            const priced = pricedRates(stays);
             return (
               <li key={d.slug} className="grid items-center gap-6 md:grid-cols-2 md:gap-10 lg:gap-16">
                 <Link href={`/destinations/${d.slug}`} className={`group relative block aspect-[3/2] overflow-hidden rounded-photo bg-sand-deep ${i % 2 ? "md:order-2" : ""}`}>
@@ -45,7 +47,12 @@ export default async function DestinationsPage() {
                   {count > 0 && (
                     <p className="mt-4 font-medium">
                       {count} {count === 1 ? "villa" : "villas"}
-                      {from > 0 && ` from ${formatINR(from)} a night`}
+                      {priced.length > 0 && (
+                        <>
+                          {" "}
+                          from <LowestPrice list={priced} /> a night
+                        </>
+                      )}
                     </p>
                   )}
                   <Link href={`/destinations/${d.slug}`} className="link-draw mt-4 inline-block font-semibold text-gold-deep">

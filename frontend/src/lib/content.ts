@@ -1,5 +1,6 @@
 import { cache } from "react";
 import type { Content, Destination, PageContent, Photo, Section, Villa } from "@/data/types";
+import type { Rates } from "@/lib/pricing";
 
 /** The backend. API_URL lets the server use an internal address (e.g. on a VPS); browsers use NEXT_PUBLIC_API_URL. */
 export const API_URL = (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/+$/, "");
@@ -51,14 +52,9 @@ export const getPolicy = (c: Content, slug: string) => c.policies.find((p) => p.
 export const getLandingPage = (c: Content, slug: string) => c.landingPages.find((p) => p.slug === slug);
 export const getAmenity = (c: Content, key: string) => c.amenities.find((a) => a.key === key);
 
-/** Lowest weekday price among live villas in a destination whose price is shown; 0 when none is */
-export function startingPrice(c: Content, destination: string) {
-  const prices = villasIn(c, destination)
-    .filter((v) => v.status === "live")
-    .map((v) => v.priceFrom)
-    .filter((p): p is number => typeof p === "number");
-  return prices.length ? Math.min(...prices) : 0;
-}
+/** Rates of the villas whose price is switched on in the admin; only these count towards "From ₹…" lines */
+export const pricedRates = (villas: Villa[]): Rates[] =>
+  villas.filter((v) => v.priceFrom !== undefined).map(({ priceFrom, weekendPrice, pricePeriods }) => ({ priceFrom, weekendPrice, pricePeriods }));
 
 export const similarVillas = (c: Content, villa: Villa, count = 3) =>
   liveVillas(c)

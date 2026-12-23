@@ -12,8 +12,10 @@ import { Stars } from "@/components/shared/Reviews";
 import { TextLink, buttonClasses } from "@/components/ui/Button";
 import { Gallery } from "@/components/villa/Gallery";
 import { MobileBookingBar, TrackVillaView, VillaEnquiryCard, type BookingVilla, type CardLabels } from "@/components/villa/VillaBooking";
+import { NightlyPrice } from "@/components/villa/StayPrice";
 import { VillaCard } from "@/components/villa/VillaCard";
 import { fill, getAmenity, getContent, getDestination, getReviewsFor, getVilla, labels, similarVillas } from "@/lib/content";
+import { enquiryVilla } from "@/lib/enquiry-villa";
 import { buildMetadata } from "@/lib/seo";
 import { siteUrl } from "@/lib/site";
 import { cn, formatINR, priceLabel } from "@/lib/utils";
@@ -55,21 +57,16 @@ export default async function VillaPage({ params }: PageProps<"/villas/[slug]">)
   const t = labels(c, "villa");
   const { settings } = c;
   const photos = villa.photos;
+  const videos = villa.videos ?? [];
   const villaReviews = getReviewsFor(c, villa.slug);
   const addOns = c.experiences.filter((e) => e.availableAt === "all" || e.availableAt.includes(villa.destination)).slice(0, 4);
   const amenities = villa.amenities.map((key) => getAmenity(c, key)).filter((a) => a !== undefined);
   const soon = villa.status === "coming-soon";
   const booking: BookingVilla = {
-    slug: villa.slug,
-    name: villa.name,
-    destination: destination.name,
-    priceFrom: villa.priceFrom,
-    weekendPrice: villa.weekendPrice,
-    maxGuests: villa.guests.max,
+    ...enquiryVilla(villa, destination.name),
     baseGuests: villa.guests.base,
     status: villa.status,
     openingNote: villa.openingNote,
-    whatsappNumber: villa.whatsappNumber,
   };
   const cardLabels: CardLabels = {
     cardNote: t.text("cardNote", "No payment needed to enquire."),
@@ -126,7 +123,7 @@ export default async function VillaPage({ params }: PageProps<"/villas/[slug]">)
 
       <section className="mt-5 bg-sand py-8 lg:mt-6 lg:py-12">
         <div className="container-page grid items-center gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-14">
-          {photos.length > 0 && <Gallery photos={photos} title={villa.name} morphName={`villa-${villa.slug}`} />}
+          {photos.length + videos.length > 0 && <Gallery photos={photos} videos={videos} title={villa.name} morphName={`villa-${villa.slug}`} />}
 
           <div>
             <Link href={`/destinations/${destination.slug}`} className="text-[0.8125rem] font-semibold tracking-[0.14em] text-gold-deep uppercase hover:underline hover:underline-offset-4">
@@ -148,14 +145,25 @@ export default async function VillaPage({ params }: PageProps<"/villas/[slug]">)
             {villa.description[0] && <p className="mt-4 leading-relaxed text-ink-soft">{villa.description[0]}</p>}
 
             <dl className="mt-6 grid grid-cols-2 gap-2.5 sm:gap-3">
-              {[
-                { label: t.text("quickBedrooms", "Bedrooms"), value: `${villa.bedrooms} · ${fill(t.text("factBathrooms", "{n} baths"), { n: villa.bathrooms })}` },
-                { label: t.text("quickGuests", "Guests"), value: fill(t.text("factGuests", "Up to {n}"), { n: villa.guests.max }) },
-                { label: t.text("quickTimes", "Check-in / out"), value: `${villa.checkIn} / ${villa.checkOut}` },
-                ...(villa.priceFrom !== undefined
-                  ? [{ label: t.text("quickPrice", "Price"), value: `${soon ? cardLabels.soonFromLabel : cardLabels.fromLabel} ${formatINR(villa.priceFrom)} ${cardLabels.perNightLabel}` }]
-                  : []),
-              ].map((f, i, all) => (
+              {(
+                [
+                  { label: t.text("quickBedrooms", "Bedrooms"), value: `${villa.bedrooms} · ${fill(t.text("factBathrooms", "{n} baths"), { n: villa.bathrooms })}` },
+                  { label: t.text("quickGuests", "Guests"), value: fill(t.text("factGuests", "Up to {n}"), { n: villa.guests.max }) },
+                  { label: t.text("quickTimes", "Check-in / out"), value: `${villa.checkIn} / ${villa.checkOut}` },
+                  ...(villa.priceFrom !== undefined
+                    ? [
+                        {
+                          label: t.text("quickPrice", "Price"),
+                          value: (
+                            <>
+                              {soon ? cardLabels.soonFromLabel : cardLabels.fromLabel} <NightlyPrice rates={booking} /> {cardLabels.perNightLabel}
+                            </>
+                          ),
+                        },
+                      ]
+                    : []),
+                ] as { label: string; value: React.ReactNode }[]
+              ).map((f, i, all) => (
                 // With the price hidden there are three facts; the last spans the row so no cell sits empty
                 <div key={f.label} className={cn("rounded-[10px] border border-line bg-white px-4 py-3", all.length % 2 && i === all.length - 1 && "col-span-2")}>
                   <dt className="text-[0.75rem] font-semibold tracking-[0.12em] text-gold-deep uppercase">{f.label}</dt>
@@ -187,7 +195,7 @@ export default async function VillaPage({ params }: PageProps<"/villas/[slug]">)
                 className={buttonClasses("primary", "lg", "mt-7")}
                 prefill={{
                   title: fill(t.text("enquireLabel", "Enquire for {villa}"), vars),
-                  villa: { name: villa.name, slug: villa.slug, destination: destination.name, maxGuests: villa.guests.max, whatsappNumber: villa.whatsappNumber },
+                  villa: enquiryVilla(villa, destination.name),
                 }}
               >
                 <WhatsappLogoIcon className="size-5" /> {fill(t.text("enquireLabel", "Enquire for {villa}"), vars)}

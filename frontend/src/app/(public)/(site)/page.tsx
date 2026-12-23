@@ -14,12 +14,13 @@ import { Stars } from "@/components/shared/Reviews";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { TextLink, buttonClasses } from "@/components/ui/Button";
 import { Rail } from "@/components/villa/VillaCarousel";
+import { LowestPrice } from "@/components/villa/StayPrice";
 import { VillaCard } from "@/components/villa/VillaCard";
 import type { Content } from "@/data/types";
-import { fill, getContent, getPage, getVilla, liveVillas, type SectionData } from "@/lib/content";
+import { fill, getContent, getPage, getVilla, liveVillas, pricedRates, type SectionData } from "@/lib/content";
 import { buildMetadata } from "@/lib/seo";
 import { siteUrl } from "@/lib/site";
-import { cn, formatDriveTime, formatINR, priceLabel } from "@/lib/utils";
+import { cn, formatDriveTime, priceLabel } from "@/lib/utils";
 
 export async function generateMetadata(): Promise<Metadata> {
   const c = await getContent();
@@ -76,8 +77,18 @@ function Collection({ c, data }: { c: Content; data: SectionData }) {
           const short = list.length < 3;
           const name = (cat.short || cat.label).toLowerCase();
           // Only villas whose price is switched on in the admin count towards "From ₹…"
-          const prices = list.map((v) => v.priceFrom).filter((p): p is number => typeof p === "number");
-          const points = [...data.list<string>("panelPoints"), ...(prices.length ? [`From ${formatINR(Math.min(...prices))} a night`] : [])];
+          const priced = pricedRates(list);
+          const points: { key: string; text: React.ReactNode }[] = data.list<string>("panelPoints").map((t) => ({ key: t, text: t }));
+          if (priced.length) {
+            points.push({
+              key: "from-price",
+              text: (
+                <span>
+                  From <LowestPrice list={priced} /> a night
+                </span>
+              ),
+            });
+          }
           return (
             <div key={cat.slug} className="stack-head">
               <div className="mb-5 flex items-end justify-between gap-4 border-b border-line pb-3">
@@ -100,9 +111,9 @@ function Collection({ c, data }: { c: Content; data: SectionData }) {
                       <p className="mt-3 max-w-lg font-display text-[1.375rem] leading-snug font-medium sm:text-[1.75rem] lg:text-[2.125rem]">{cat.blurb}</p>
                       <ul className="mt-6 grid gap-2.5 text-[0.9375rem] sm:grid-cols-2">
                         {points.map((t) => (
-                          <li key={t} className="flex items-center gap-2.5">
+                          <li key={t.key} className="flex items-center gap-2.5">
                             <CheckIcon aria-hidden weight="bold" className="size-4 shrink-0 text-gold" />
-                            {t}
+                            {t.text}
                           </li>
                         ))}
                       </ul>

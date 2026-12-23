@@ -9,6 +9,7 @@ import { buttonClasses } from "@/components/ui/Button";
 import { VillaCard } from "@/components/villa/VillaCard";
 import { VillaFacts } from "@/components/villa/VillaFacts";
 import { destinationName, getContent, getLandingPage, getVilla } from "@/lib/content";
+import { enquiryVilla } from "@/lib/enquiry-villa";
 import { buildMetadata } from "@/lib/seo";
 
 export async function generateStaticParams() {
@@ -36,7 +37,7 @@ export default async function LandingPage({ params }: PageProps<"/lp/[slug]">) {
   const hero = lp.hero;
   const villa = lp.kind === "villa" ? getVilla(c, lp.villas[0]) : undefined;
   const prefillVilla = villa
-    ? { name: villa.name, slug: villa.slug, destination: destinationName(c, villa.destination), maxGuests: villa.guests.max, whatsappNumber: villa.whatsappNumber }
+    ? enquiryVilla(villa, destinationName(c, villa.destination))
     : undefined;
   const lpReviews = reviews.filter((r) => lp.villas.includes(r.villa) || (lp.occasion && r.occasion === lp.occasion));
 

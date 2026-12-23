@@ -9,7 +9,10 @@ import { Villa } from "../../models/catalog.js";
 import { lockNights, releaseNights } from "../../services/availability.js";
 import { addDays, dayKey, nightsOf, parseDay } from "../../services/dates.js";
 
-/** The team's internal availability calendar: nights blocked per villa. Not shown on the website. */
+/**
+ * Availability calendar: nights blocked per villa. The website shows those nights as unavailable
+ * (see /api/public/availability); reasons and notes stay in the admin.
+ */
 export const calendarRouter = Router();
 calendarRouter.use(requirePermission("calendar"));
 
