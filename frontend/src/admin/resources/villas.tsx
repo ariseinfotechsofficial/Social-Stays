@@ -212,7 +212,7 @@ export const villas: ResourceConfig = {
           description: "The owner can request changes to this listing from their account.",
           fields: f([
             { name: "owner", label: "Owner account", type: "ref", endpoint: "/admin/users", query: { role: "owner" }, labelKey: "name", width: "half", help: "Owner accounts are created under Users." },
-            { name: "whatsappNumber", label: "WhatsApp number for this villa", type: "text", width: "half", help: "Optional. Digits with country code, e.g. 919812345678" },
+            { name: "whatsappNumber", label: "WhatsApp number for this villa", type: "text", width: "half", help: "Optional. Leave empty to use the main number from Site settings. 10-digit Indian numbers get 91 added; for others, include the country code." },
           ]),
         },
       ],

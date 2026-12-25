@@ -2,6 +2,7 @@ import { differenceInCalendarDays, format } from "date-fns";
 import { PUBLIC_API } from "@/lib/api";
 import { describeAttribution, getAttribution } from "@/lib/attribution";
 import { track } from "@/lib/analytics";
+import { normalisePhone } from "@/lib/phone";
 
 export type Enquiry = {
   villa?: { name: string; slug: string; destination: string };
@@ -43,7 +44,16 @@ export function buildEnquiryMessage(enquiry: Enquiry, pageUrl: string, brand = "
   return lines.join("\n");
 }
 
-export const whatsappUrl = (number: string, text?: string) => `https://wa.me/${number}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
+/**
+ * wa.me needs the country code and digits only. Numbers typed in the admin as "6262635635", "06262635635" or
+ * "+91 62626 35635" all become 916262635635; without the 91, WhatsApp reads the first digits as another country.
+ */
+export function whatsappNumber(raw: string) {
+  const indian = normalisePhone(raw);
+  return indian ? `91${indian}` : raw.replace(/\D/g, "");
+}
+
+export const whatsappUrl = (number: string, text?: string) => `https://wa.me/${whatsappNumber(number)}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 
 const isoDate = (d?: Date) => (d ? format(d, "yyyy-MM-dd") : undefined);
 
